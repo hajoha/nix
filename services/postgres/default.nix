@@ -73,11 +73,20 @@ in
   # This service waits for Postgres to start, then applies passwords from SOPS
   systemd.services.postgresql-password-sync = {
     description = "Sync Postgres passwords from per-service SOPS files";
+    # After postgresql-setup: it creates the roles (ensureUsers), and the
+    # script skips roles that do not exist yet. Without this a new `db = true`
+    # node got no password on its first deploy. partOf: setup re-runs (new
+    # role) -> sync re-runs too.
     after = [
       "postgresql.service"
+      "postgresql-setup.service"
       "sops-nix.service"
     ];
-    requires = [ "postgresql.service" ];
+    requires = [
+      "postgresql.service"
+      "postgresql-setup.service"
+    ];
+    partOf = [ "postgresql-setup.service" ];
     wantedBy = [ "multi-user.target" ];
 
     serviceConfig = {
