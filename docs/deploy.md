@@ -14,8 +14,13 @@ home-manager switch --flake .#haa --accept-flake-config
 `flake.nix` (tranquil, noctalia); without it those packages are built from
 source.
 
+`deploy .#homelab` builds on the homelab host (`remoteBuild = true` in
+`flake/homelab.nix`): the laptop only evaluates and copies the derivations
+over, the host builds them and fetches from the caches itself.
+
 Evaluating the homelab host with all containers needs ~16 GB RAM. If the
-machine you deploy from has less, build on the box itself (no git there):
+machine you deploy from has less, evaluate and build on the box itself (no
+git there):
 
 ```bash
 rsync -a --delete --exclude '/result*' --exclude '/homelab*' --exclude '/.git' --exclude '/.direnv' \

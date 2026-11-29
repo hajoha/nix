@@ -50,6 +50,12 @@
       "flakes"
     ];
     auto-optimise-store = true;
+    # `deploy .#homelab` builds here (remoteBuild); the flake's nixConfig
+    # caches do not reach that build, so the host knows them itself
+    substituters = [ "https://tranquil.cachix.org" ];
+    trusted-public-keys = [
+      "tranquil.cachix.org-1:PoO+mGL6a6LcJiPakMDHN4E218/ei/7v2sxeDtNkSRg="
+    ];
   };
   nix.gc = {
     automatic = true;

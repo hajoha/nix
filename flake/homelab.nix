@@ -37,6 +37,10 @@ in
   deployNode = {
     hostname = params.management.address;
     sshUser = "root";
+    # Build on the homelab host, not on the machine running `deploy`: only
+    # the .drv files are copied over, the host builds (and substitutes)
+    # itself. Evaluation still happens locally.
+    remoteBuild = true;
     magicRollback = true;
     autoRollback = true;
     # container restarts (keycloak, sure db:prepare) run inside activation
