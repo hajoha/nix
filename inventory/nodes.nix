@@ -247,6 +247,16 @@
     ];
   };
 
+  nix-homebox = {
+    ip = "10.60.1.41";
+    sso = true;
+    db = true; # database + user on nix-postgres
+    hostname = "homebox"; # LAN/VPN only (nix-nginx)
+    port = 7745;
+    tcp = [ 7745 ];
+    age = "age1xdnprnp663nh7w5ue32p4r4gdl4tdq4k4ehvxa5yuslz6mphyg5q4yrnak";
+  };
+
   nix-flathunter = {
     ip = "10.60.1.40";
     age = "age1d03hq7wn8lzl8trhdf83d4c6zkynrdkuxee5ct8xd5gm4jcx9yfs2r03vc";

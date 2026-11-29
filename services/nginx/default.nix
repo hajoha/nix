@@ -414,6 +414,14 @@ in
           locations."/" = proxy nodes.nix-paperless.addr "";
         };
 
+        "${nodes.nix-homebox.fqdn}" = vhost {
+          lan = true;
+          extraConfig = ''
+            client_max_body_size 100M; # attachments, matches HBOX_WEB_MAX_FILE_UPLOAD
+          '';
+          locations."/" = proxy nodes.nix-homebox.addr "";
+        };
+
         # --- Home Assistant + add-ons ---
         "${nodes.nix-homeassistant.fqdn}" = vhost {
           lan = true;

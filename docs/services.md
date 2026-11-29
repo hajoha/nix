@@ -32,6 +32,7 @@ All IPs are on the service VLAN `10.60.1.0/24`. The public name is
 | nix-opencloud | .14 | 9200 | opencloud | | yes | files, data on the HDD pool, Collabora on 9980 |
 | nix-tranquil | .39 | 3000 | tranquil | yes | yes | ATProto PDS (`pds.<domain>`), `autoStart = false` |
 | nix-arr | .31 | 8096 | nixarr | | yes | Jellyfin and the *arr stack, data on the HDD pool |
+| nix-homebox | .41 | 7745 | homebox | yes | yes | home inventory (`homebox.<domain>`), LAN/VPN only |
 | nix-flathunter | .40 | 8080 | flathunter | | | outbound crawler, `autoStart = false` |
 | **Smart home and network** |
 | nix-homeassistant | .33 | 8123 | hass | yes | yes | also on the IoT VLAN (`10.60.60.33`), IPv6, Music Assistant |

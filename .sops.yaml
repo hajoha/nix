@@ -70,6 +70,19 @@ creation_rules:
       - age1wj67p0vyn4tractla52dzq8spjz4gn34j20e94ds4zg24vxcea8qnu0vpa # nix-homeassistant
       - age1cag8j93g8jjw860fwecrcl4qvvmk7k9e00puehxacy6dl55ye5eqsg7h7a # fokus
       - age1vm9pqxhup6gkekltk4j8k6kzxzpz5kugmtytzmc8vcphd70t73ssycmm4t # private
+- path_regex: services/homebox/postgres\.enc\.yaml$
+  key_groups:
+    - age:
+      - age1ktjfgv8xrxpy8ejyvg82085had5cn59vge0h5r8d4j29p6tjjghsh7jvnv # nix-postgres
+      - age1xdnprnp663nh7w5ue32p4r4gdl4tdq4k4ehvxa5yuslz6mphyg5q4yrnak # nix-homebox
+      - age1cag8j93g8jjw860fwecrcl4qvvmk7k9e00puehxacy6dl55ye5eqsg7h7a # fokus
+      - age1vm9pqxhup6gkekltk4j8k6kzxzpz5kugmtytzmc8vcphd70t73ssycmm4t # private
+- path_regex: services/homebox/.*\.enc\.yaml$
+  key_groups:
+    - age:
+      - age1xdnprnp663nh7w5ue32p4r4gdl4tdq4k4ehvxa5yuslz6mphyg5q4yrnak # nix-homebox
+      - age1cag8j93g8jjw860fwecrcl4qvvmk7k9e00puehxacy6dl55ye5eqsg7h7a # fokus
+      - age1vm9pqxhup6gkekltk4j8k6kzxzpz5kugmtytzmc8vcphd70t73ssycmm4t # private
 - path_regex: services/hooks/.*\.enc\.yaml$
   key_groups:
     - age:
