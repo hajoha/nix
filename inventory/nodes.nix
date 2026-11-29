@@ -257,6 +257,16 @@
     age = "age1xdnprnp663nh7w5ue32p4r4gdl4tdq4k4ehvxa5yuslz6mphyg5q4yrnak";
   };
 
+  nix-vikunja = {
+    ip = "10.60.1.42";
+    sso = true;
+    db = true; # database + user on nix-postgres
+    hostname = "todo"; # public (nix-nginx), login only via Keycloak
+    port = 3456;
+    tcp = [ 3456 ];
+    age = "age1855u0efc2qh2evq7y7n9gh9evkrgcqkpglgrtzhzcycqzjgrnyfqfxamch";
+  };
+
   nix-flathunter = {
     ip = "10.60.1.40";
     age = "age1d03hq7wn8lzl8trhdf83d4c6zkynrdkuxee5ct8xd5gm4jcx9yfs2r03vc";

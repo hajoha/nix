@@ -422,6 +422,13 @@ in
           locations."/" = proxy nodes.nix-homebox.addr "";
         };
 
+        "${nodes.nix-vikunja.fqdn}" = vhost {
+          extraConfig = ''
+            client_max_body_size 20M; # task attachments, matches files.maxsize
+          '';
+          locations."/" = proxy nodes.nix-vikunja.addr "";
+        };
+
         # --- Home Assistant + add-ons ---
         "${nodes.nix-homeassistant.fqdn}" = vhost {
           lan = true;

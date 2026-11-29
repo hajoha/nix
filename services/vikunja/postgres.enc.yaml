@@ -1,0 +1,43 @@
+password: ENC[AES256_GCM,data:I+D6xBuvWpB+5v5pmRY7hcmNtgedHyD1vz37KwoR6F78OEAvxWU+7+xjlnHccN1b+/127Y44XWBpmqiLOjhEow==,iv:dzgq5imDOqUpQJlAhBJTnWmKVF2gZU8hhkHnEn5VLlg=,tag:aTd5sHk47aZZsa2rCNq3Ag==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBNZUVVQk9EV1MzS2Z1QzdI
+            ZU1YeUg5K3FKS25JWHNRK05Wd2hES3g5TnpRCkdyZjhKa0xzbVVLS2p6alB1OTAy
+            aEswU3ZXTHNnMDhiSlNwL2lSakFadzQKLS0tIEpvamVOZzlDYnpNdy9zeXVKbGh5
+            QWR3eW9UNzNhd0VvaS9lNmcycVU4TWMKks3zh6neGMCE70eEh+wqvvrLGNd+X2d5
+            LXh2X6dqM72Z++n5yewFy4VkFX1r8Zy7M/eC4cxfLdx5ZAApfdqBgg==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1ktjfgv8xrxpy8ejyvg82085had5cn59vge0h5r8d4j29p6tjjghsh7jvnv
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBwWG5SU1JBRVc2WFkySm5M
+            aHV4Qmd0SUVvVHZFOGpVd2YzSTJsZTc5TWpBCnpLYkJUT2RtUW9Jb0dNeGZKd2x1
+            aDFWMVdRblVGamdTRTFMT1d2dFdoNW8KLS0tIFNMeXpNNy91ODRpZDg1a2NIUG5F
+            NTNqTjVjaWJCRTd6NWNXbHVLaDd1cHcKSr3ZzAC8zBoKkCf4v/YwndY1m3qQpOF7
+            LYNvdePZQm7f7bykp5fhTqywcTIjjwtijK5DYLbiGW6jr+fQeJnp1A==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1855u0efc2qh2evq7y7n9gh9evkrgcqkpglgrtzhzcycqzjgrnyfqfxamch
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBUeTk1ckJJM3VERmRDTUFZ
+            MmxjbXJ0YmFVMm9mRXExckhsK3pnYXRnRTBJCmhwZDZVV1MxTUUzaFJwZ01HOFox
+            TFFqbUtxeHNPQmJic2VvbUd2OCs4S0UKLS0tIEp4QzZaU2oxOVVDOTd2dzlNeVU3
+            eXN2N1V5TE5RZWJubkV2OG02d3Y4RWsK6H3V44F9ojzPUdWZh9zhEwBYgtQn/52A
+            ictVEvPZTEzhP2PSFHzE1bSwGiQW5+0YWXGphkqJW0OGd6vjT6b3Cw==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1cag8j93g8jjw860fwecrcl4qvvmk7k9e00puehxacy6dl55ye5eqsg7h7a
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBjdktiTkRkQUJuSXE0NEw1
+            amJINTRnVzRIRFpKajNNUWR6VGN4NXowdDFZCkFSYWx1N29rKzNSOHZEUm1zL2ZN
+            bDRFUDBrdGlJcDJuYWNnSy94d0FFOXcKLS0tIDlzSFlzVFJYZm4rbGF6aHRERE9E
+            K2xueTJ1NnMrTW1lblp0RmEyVWRwU0UKNdAkfJEpGM1GE/pyBExB+44gGqkoI4v8
+            r0C1bTTNQW/837ucZkGNfFGEs1CFb1A/YgVWg64J0PnCvu1adLjUiw==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1vm9pqxhup6gkekltk4j8k6kzxzpz5kugmtytzmc8vcphd70t73ssycmm4t
+    lastmodified: "2026-11-29T18:27:50Z"
+    mac: ENC[AES256_GCM,data:GjDNZlL1zO/lATVlqoGs0FbT1MecAT+9Ut1q9UwMHD0XnU5bGme6YIslJlK+Epi+vHopaqJWKQcPZqI1UbsPY2O8nOZI6nIkL5ctfO/Ni+mfo/uY0nXnpt9gbZdiw/VWj8ktBPkn6/Oh8h8iWfIc9vOgEJJMFHNJkjpH4QOrg+k=,iv:PFPloRGIgF9JpF6DhHM1N2Ww0tzp2T7TnADjB0ANBV8=,tag:VLbXzG39vw6HySWoH6/W9A==,type:str]
+    unencrypted_suffix: _unencrypted
+    version: 3.13.3
