@@ -258,6 +258,12 @@ in
 
   };
 
+  # The nixpkgs default for stateVersion < 26.05 is the deprecated
+  # configFile mode (warning on every eval). null = settings mode: nixarr's
+  # settings (host, port, dirs) are merged over the existing sabnzbd.ini on
+  # each start; servers, API keys and UI changes stay (allowConfigWrite).
+  services.sabnzbd.configFile = null;
+
   systemd.services.audiobookshelf.serviceConfig.ReadWritePaths = [
     "/data/media/library"
   ];

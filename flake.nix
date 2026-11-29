@@ -151,6 +151,7 @@
             cp --no-preserve=mode ${sopsYaml} .sops.yaml
             echo "wrote .sops.yaml; re-encrypt changed files with: sops updatekeys <file>"
           ''}";
+          meta.description = "Regenerate .sops.yaml from the inventory";
         };
 
         # Ssh host key (= sops identity) for a new homelab container, made
@@ -215,6 +216,7 @@
               '';
             }
           );
+          meta.description = "Ssh host key + age key for a new homelab container";
         };
       };
 
