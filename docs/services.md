@@ -34,6 +34,7 @@ All IPs are on the service VLAN `10.60.1.0/24`. The public name is
 | nix-arr | .31 | 8096 | nixarr | | yes | Jellyfin and the *arr stack, data on the HDD pool |
 | nix-homebox | .41 | 7745 | homebox | yes | yes | home inventory (`homebox.<domain>`), LAN/VPN only |
 | nix-vikunja | .42 | 3456 | vikunja | yes | yes | tasks + ideas (`todo.<domain>`), public, Keycloak only; CalDAV feeds HA todo lists |
+| nix-homepage | .43 | 4180 | homepage | | yes | start page (`start.<domain>`), public behind oauth2-proxy (Keycloak login), Homepage on 8082 container-local |
 | nix-flathunter | .40 | 8080 | flathunter | | | outbound crawler, `autoStart = false` |
 | **Smart home and network** |
 | nix-homeassistant | .33 | 8123 | hass | yes | yes | also on the IoT VLAN (`10.60.60.33`), IPv6, Music Assistant |

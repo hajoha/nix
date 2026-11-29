@@ -257,6 +257,16 @@
     age = "age1xdnprnp663nh7w5ue32p4r4gdl4tdq4k4ehvxa5yuslz6mphyg5q4yrnak";
   };
 
+  nix-homepage = {
+    ip = "10.60.1.43";
+    sso = true;
+    hostname = "start"; # public (nix-nginx), oauth2-proxy -> Keycloak login
+    port = 4180; # oauth2-proxy; Homepage itself on 8082, container-local
+    tcp = [ 4180 ];
+    # age = "<ssh-to-age of the container's host key>";
+    age = "age173ms4tf0nfszs05e340easl74jd99krzrlstc7cw6jau47e9ss6qtm3vfa";
+  };
+
   nix-vikunja = {
     ip = "10.60.1.42";
     sso = true;

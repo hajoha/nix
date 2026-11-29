@@ -422,6 +422,17 @@ in
           locations."/" = proxy nodes.nix-homebox.addr "";
         };
 
+        # Start page; oauth2-proxy in the container does the Keycloak login
+        "${nodes.nix-homepage.fqdn}" = vhost {
+          # Session cookie holds Keycloak's tokens (incl. groups), several KB
+          # of Set-Cookie: the default 4k/8k header buffer is too small
+          locations."/" = proxy nodes.nix-homepage.addr ''
+            proxy_buffer_size 128k;
+            proxy_buffers 4 256k;
+            proxy_busy_buffers_size 256k;
+          '';
+        };
+
         "${nodes.nix-vikunja.fqdn}" = vhost {
           extraConfig = ''
             client_max_body_size 20M; # task attachments, matches files.maxsize
