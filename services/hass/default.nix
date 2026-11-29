@@ -31,7 +31,10 @@ let
     });
 in
 {
-  imports = [ ./automations.nix ];
+  imports = [
+    ./automations.nix
+    ./dashboard-unterwegs.nix
+  ];
   sops.secrets."hass_db_user" = {
     owner = "hass";
     sopsFile = ./secrets.enc.yaml;
@@ -66,11 +69,11 @@ in
   # 3. Matter & OpenThread Border Router
   services.matterjs-server = {
     enable = true;
+    # module default is 127.0.0.1: nix-nginx (matter.<domain>) got a 502.
+    # All interfaces, so HA keeps reaching it over localhost.
+    listenAddress = "0.0.0.0";
     openFirewall = true;
-    extraArgs = [
-      "--primary-interface=iot"
-      # "--web-address=::"
-    ];
+    extraArgs = [ "--primary-interface=iot" ];
   };
   systemd.services.matterjs-server.environment.VENDOR_ID = "4939";
   services.openthread-border-router = {
