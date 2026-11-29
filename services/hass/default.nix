@@ -177,6 +177,7 @@ in
       "immich"
       "soundtouch"
       "local_todo"
+      "caldav" # Vikunja task lists as todo entities (voice "add … to my … list")
       "thread"
       "otbr"
       "mqtt"
@@ -185,10 +186,13 @@ in
       pkgs.home-assistant-custom-components.auth_oidc
       pkgs.home-assistant-custom-components.valetudo
       (pkgs.callPackage ./matter-binding-helper.nix { })
+      (pkgs.callPackage ./dhl-packstation.nix { })
+      (pkgs.callPackage ./berlin-transport.nix { })
     ];
     customLovelaceModules = [
       pkgs.home-assistant-custom-lovelace-modules.valetudo-map-card
       pkgs.home-assistant-custom-lovelace-modules.mini-graph-card
+      (pkgs.callPackage ./berlin-transport-card.nix { })
     ];
 
     config = {
