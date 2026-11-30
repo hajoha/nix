@@ -15,6 +15,7 @@
     ./hardware-configuration.nix
     inputs.niri.nixosModules.niri
     ../../modules/nixos/dev-vm.nix
+    ../../modules/nixos/win11-vm
     #    ./../../modules/nixos/vm.nix
   ];
 
@@ -196,6 +197,15 @@
     repos = [
       "/home/hajoha/git/home-nix"
     ];
+  };
+
+  # Windows 11 test VM (modules/nixos/win11-vm): Windows ISO goes to
+  # /var/lib/libvirt/images/Win11_x64.iso, then run `win11-install`.
+  # After setup has finished: install.enable = false.
+  virtualisation.win11-vm = {
+    enable = true;
+    memory = 6144;
+    vcpus = 4;
   };
 
 }
