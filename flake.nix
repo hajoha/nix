@@ -54,8 +54,14 @@
       repo = "nixpkgs";
       rev = "f294325aed382b66c7a188482101b0f336d1d7db";
     };
+    # noctalia v5 (C++ shell, `noctalia msg`, config.toml), same as the work laptop.
     noctalia = {
-      url = "github:noctalia-dev/noctalia/legacy-v4";
+      url = "github:noctalia-dev/noctalia";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    # dev-vm on nixmaschine (modules/nixos/dev-vm.nix).
+    microvm = {
+      url = "github:microvm-nix/microvm.nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     niri.url = "github:epireyn/niri-flake";

@@ -1,0 +1,275 @@
+# ─────────────────────────────────────────────────────────────
+# Noctalia v5 — "Tokyo Night, edge-docked"
+# One curated palette, no pills, color only in icons & accents.
+# Copied from the work laptop's ~/.config/noctalia/config.toml.
+# Deployed by home-manager (programs.noctalia.settings) and validated at
+# build time with `noctalia config validate`.
+# GUI changes land in ~/.local/state/noctalia/settings.toml and WIN
+# over this file — if something here seems ignored, look there first.
+# ─────────────────────────────────────────────────────────────
+
+# ── Theme ────────────────────────────────────────────────────
+[theme]
+mode    = "dark"
+source  = "builtin"
+builtin = "Tokyo-Night"
+# Other good ones: "Catppuccin" | "Kanagawa" | "Rosé Pine" | "Eldritch"
+
+# Alacritty colors (imported by ~/.config/alacritty/alacritty.toml)
+[theme.templates.user.alacritty]
+input_path  = "$XDG_CONFIG_HOME/noctalia/templates/alacritty.toml"
+output_path = "$XDG_CONFIG_HOME/alacritty/noctalia.toml"
+
+# niri focus ring / borders / tabs (included from niri/config.kdl)
+[theme.templates.user.niri]
+input_path  = "$XDG_CONFIG_HOME/noctalia/templates/niri.kdl"
+output_path = "$XDG_CONFIG_HOME/niri/noctalia.kdl"
+
+# ── Shell look & feel ────────────────────────────────────────
+[shell]
+corner_radius_scale = 1.0
+popup_shadows       = true
+card_borders        = false
+button_borders      = false
+time_format         = "{:%H:%M}"
+date_format         = "%A, %d.%m.%Y"
+niri_overview_type_to_launch_enabled = true   # Mod+O, start typing → launcher
+
+[shell.screen_corners]
+enabled = false   # display is square; the overlay clashed with the flush bar
+
+[hot_corners]
+enabled  = true
+delay_ms = 60
+
+[hot_corners.bottom_right]
+action = "control-center"
+
+[shell.animation]
+enabled = true
+speed   = 1.6        # panels, launcher, popups open/close faster
+
+[shell.shadow]
+direction = "down"
+alpha     = 0.4
+
+[shell.panel]
+transparency_mode        = "glass"
+border_color             = "outline_variant"
+shadow                   = true
+control_center_placement = "attached"   # panels grow out of the bar
+launcher_placement       = "floating"
+clipboard_placement      = "floating"
+floating_offset          = 10
+
+[shell.launcher]
+layout           = "full"
+width            = 720
+search_position  = "top"
+default_view     = "recent"
+show_app_actions = true
+
+[shell.window_switcher]
+style = "carousel"
+mru   = true
+
+# ── Bar: thin, fused to the top edge, concave corners ────────
+[bar.default]
+position             = "top"
+thickness            = 32
+margin_edge          = 0
+margin_ends          = 0
+concave_edge_corners = false
+# Flush with the top of the (square) display: no rounding anywhere,
+# otherwise the wallpaper peeks through the corner cut-outs.
+radius               = 0
+padding              = 14
+widget_spacing       = 12
+background_opacity   = 0.70     # same as alacritty
+compositor_blur      = true
+border_width         = 0.0
+shadow               = true
+contact_shadow       = true     # soft seam under attached panels
+panel_overlap        = 0
+font_weight          = 600
+hover_highlight      = true
+capsule              = false    # no pills — clean icons + text
+
+start  = ["control-center", "cpu", "ram", "temp", "network", "weather"]
+center = ["taskbar"]   # every workspace as a capsule with all its running apps
+end    = ["media", "tray", "privacy", "bluetooth", "caffeine", "battery", "clock", "notifications"]
+
+[bar.default.dead_zone.actions]
+left        = "panel-toggle launcher"
+middle      = "exec alacritty"
+scroll_up   = "volume-up"
+scroll_down = "volume-down"
+
+# ── Widgets (color lives in the icons) ───────────────────────
+[widget.control-center]
+glyph      = "noctalia"
+icon_color = "primary"
+
+[widget.cpu]
+type          = "sysmon"
+stat          = "cpu_usage"
+visualization = "none"
+icon_color    = "primary"
+
+[widget.ram]
+type          = "sysmon"
+stat          = "ram_used"
+visualization = "none"
+icon_color    = "secondary"
+
+[widget.temp]
+type          = "sysmon"
+stat          = "cpu_temp"
+visualization = "none"
+icon_color    = "tertiary"
+peek          = true
+peek_delay_ms = 40
+
+[widget.network]
+show_label    = false
+peek          = true
+peek_delay_ms = 40
+vpn_status = "both"
+icon_color = "secondary"
+
+[widget.weather]
+peek          = true
+peek_delay_ms = 40
+icon_color = "tertiary"
+
+# Every workspace as a capsule holding the icons of all windows on it.
+# Click an icon → focus that window, click the capsule → switch workspace,
+# middle-click an icon → close it.
+[widget.taskbar]
+group_by_workspace        = true
+workspace_group_capsule   = true
+workspace_group_content   = "icons"
+group_single_icon_per_app = false     # one icon per window (true = one per app)
+show_workspace_label      = true
+label_source              = "id"
+workspace_label_placement = "corner"
+hide_empty_workspaces     = true
+icon_scale                = 0.9
+show_active_indicator     = true
+active_indicator_color    = "primary"
+inactive_opacity          = 0.7       # unfocused windows slightly faded
+workspace_group_active_border_color   = "primary"
+workspace_group_inactive_border_color = "outline_variant"
+focused_color             = "primary"
+occupied_color            = "on_surface_variant"
+empty_color               = "outline_variant"
+
+[widget.media]
+hide_when_no_media = true
+title_scroll       = "on_hover"
+max_length         = 200
+art_size           = 18
+icon_color         = "primary"
+
+[widget.tray]
+drawer       = true
+pinned       = ["nm-applet", "tailscale"]
+hide_passive = true
+icon_type    = "symbolic"
+
+[widget.privacy]
+hide_inactive = true
+
+[widget.bluetooth]
+show_label = false
+icon_color = "secondary"
+
+[widget.caffeine]
+icon_color = "tertiary"
+
+[widget.battery]
+display_mode  = "glyph"
+show_label    = true
+label_content = "percent"
+icon_color    = "secondary"
+
+[widget.clock]
+format         = "{:%H:%M  ·  %a %d.%m}"
+tooltip_format = "{:%A, %d. %B %Y — KW %V}"
+
+[widget.notifications]
+hide_when_no_unread = false
+icon_color          = "primary"
+
+# ── Weather ──────────────────────────────────────────────────
+[weather]
+enabled = true
+
+[location]
+auto_locate = true
+
+# ── Notifications & OSD ──────────────────────────────────────
+[notification]
+position           = "top_right"
+offset_x           = 12
+offset_y           = 10
+width              = 380
+background_opacity = 0.80
+border_color       = "outline_variant"
+group_by_app       = true
+max_visible        = 4
+
+[osd]
+orientation        = "vertical"
+position_vertical  = "center_right"
+background_opacity = 0.80
+hide_delay_ms      = 900
+
+# ── Wallpaper / overview backdrop ────────────────────────────
+[wallpaper]
+enabled             = true
+fill_mode           = "crop"
+transition          = ["disc", "wipe", "honeycomb"]
+transition_duration = 1000
+directory           = "~/Pictures/Wallpapers"
+
+[backdrop]
+enabled        = true
+blur_intensity = 0.6
+tint_intensity = 0.3
+
+# ── Dock: hidden, slides up from the bottom edge ─────────────
+[dock]
+enabled             = true
+position            = "bottom"
+auto_hide           = true
+smart_auto_hide     = true
+reserve_space       = false
+margin_edge         = 8
+icon_size           = 44
+radius              = 18
+background_opacity  = 0.70
+compositor_blur     = true
+border              = "outline_variant"
+border_width        = 1.0
+magnification       = true
+magnification_scale = 1.35
+auto_hide_reveal_delay_ms = 80      # dock pops up almost immediately
+inactive_opacity    = 0.85
+show_dots           = true
+launcher_position   = "start"
+pinned = ["firefox", "Alacritty", "thunderbird", "signal", "dev.zed.Zed"]
+
+# ── Idle (nixmaschine only; the work laptop leaves idle off) ─
+# Replaces the old hypridle/hyprlock timers: lock after 5 min,
+# monitors off 30 s later. Locking before suspend is still done by
+# hypridle (loginctl lock-session → noctalia lock screen).
+[idle.behavior.lock]
+timeout = 300
+action  = "lock"
+enabled = true
+
+[idle.behavior.screen-off]
+timeout = 330
+action  = "screen_off"
+enabled = true

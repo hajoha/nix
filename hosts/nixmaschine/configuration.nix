@@ -14,6 +14,7 @@
   imports = [
     ./hardware-configuration.nix
     inputs.niri.nixosModules.niri
+    ../../modules/nixos/dev-vm.nix
     #    ./../../modules/nixos/vm.nix
   ];
 
@@ -184,6 +185,17 @@
   services.tailscale = {
     enable = true;
     useRoutingFeatures = "client";
+  };
+
+  # Same `dev-vm` as on the work laptop: `cd ~/git/<repo> && dev-vm claude`.
+  # Note home-nix is shared, so the agent can edit the definition of the VM
+  # it runs in; changes only apply after you rebuild, so review the diff first.
+  programs.dev-vm = {
+    enable = true;
+    user = "hajoha";
+    repos = [
+      "/home/hajoha/git/home-nix"
+    ];
   };
 
 }

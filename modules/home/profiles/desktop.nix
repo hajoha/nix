@@ -8,6 +8,7 @@
     ../mail/thunderbird.nix
     ../editor/nvf.nix
     # ../desktop/sway.nix
+    ../desktop/niri.nix
     ../desktop/noctalia.nix
     ../desktop/theme.nix
     ../programs/networking.nix
