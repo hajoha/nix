@@ -16,7 +16,7 @@ let
   maVersion = "2.10.13";
   maOfficialWheel = pkgs.fetchurl {
     url = "https://github.com/music-assistant/server/releases/download/${maVersion}/music_assistant-${maVersion}-py3-none-any.whl";
-    hash = "sha256-ny6/igiH3m1zGNGTJdC7OzOh0wvarSKaMQvRlnQ4zKA=";
+    hash = "sha256-lV67r1lby4WbD7WPFlLPfGm95qJYgfIZZUVQhGLDmG8=";
   };
   musicAssistant =
     assert lib.assertMsg (pkgs.music-assistant.version == maVersion)
