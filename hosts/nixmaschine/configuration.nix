@@ -195,7 +195,8 @@
     enable = true;
     user = "hajoha";
     repos = [
-      "/home/hajoha/git/home-nix"
+      "/home/hajoha/git/nix"
+      "/home/hajoha/git/vdb-infra"
     ];
   };
 

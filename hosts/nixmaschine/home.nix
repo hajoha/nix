@@ -31,6 +31,9 @@
   home.packages = with pkgs; [
     signal-desktop
     networkmanagerapplet
+    ansible # ansible-playbook, ansible-galaxy, ...
+    remmina # RDP/VNC/SPICE client
+    openssl
   ];
 
 }

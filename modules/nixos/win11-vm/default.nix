@@ -57,15 +57,10 @@ let
         test -e "$tools" || { echo "virtio-win-guest-tools.exe missing from virtio-win" >&2; exit 1; }
         cp "$tools" root/setup/
 
-        # Only the amd64 Windows 11 (or 10, if there's no 11 build) drivers,
-        # setup searches root/drivers recursively.
-        for d in ${pkgs.virtio-win}/*/; do
-          n=$(basename "$d")
-          for v in w11 w10; do
-            if [ -d "$d/$v/amd64" ]; then cp -r "$d/$v/amd64" "root/drivers/$n"; break; fi
-          done
-        done
-        test -d root/drivers/viostor || { echo "viostor driver not found in virtio-win" >&2; exit 1; }
+        # Setup only gets the disk driver. Handing it the whole virtio set
+        # (display, balloon, ...) made it fail with 0x80070103 - 0x40031;
+        # everything else comes from the guest tools at the first logon.
+        cp -r ${pkgs.virtio-win}/viostor/w11/amd64 root/drivers/viostor
 
         xorriso -as mkisofs -quiet -J -joliet-long -R -V WIN11SETUP -o $out root
       '';
