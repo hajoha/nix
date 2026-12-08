@@ -31,9 +31,6 @@ in
     "NTFY_TOKEN" = {
       owner = "grafana";
     };
-    "dsp25-ssh" = {
-      path = "/etc/ssh/dsp25_ssh_config";
-    };
   }
   # Alert channels besides ntfy (same values as on the VPS, which sends
   # Gatus' alerts; hosts/hetzner-vps-01/{notify,signal}.nix):
@@ -57,17 +54,7 @@ in
     content = "${config.sops.placeholder."mail/host"}:${toString mailPort}";
   };
 
-  # 2. SSH Tunnel for Remote InfluxDB
-  services.autossh.sessions = [
-    {
-      name = "dsp25-main-influx";
-      user = "root";
-      monitoringPort = 20000;
-      extraArguments = "-N -T -F ${config.sops.secrets.dsp25-ssh.path} dsp25-main-influx";
-    }
-  ];
-
-  # 3. Grafana Service
+  # 2. Grafana Service
   services.grafana = {
     enable = true;
 

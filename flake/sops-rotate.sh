@@ -130,7 +130,7 @@ cat <<'EOF'
   at a third party (new value there first, then sops):
     nginx INWX_*, homelab github token, hooks webhook-secret (GitHub webhook),
     sure SMTP_* / tranquil smtp_*, ing-sync FINTS_* / SURE_API_KEY,
-    router + ddns credentials, grafana dsp25-ssh,
+    router + ddns credentials,
     hetzner wireguard keys (both ends), ntfy hashes/token (VPS), headplane api key
   only the service can change them:
     Keycloak admin password (UI), keycloak sync-user-password (user sops-sync), grafana admin password (Grafana UI), adguard password,

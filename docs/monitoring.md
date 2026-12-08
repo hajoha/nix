@@ -823,5 +823,3 @@ promtail/alloy had already sent.
   chunks live in their container roots on the NVMe, and borgmatic backs
   those up with `/var/lib/nixos-containers`. A restore therefore brings the
   data back as of the last backup.
-- The autossh tunnel `dsp25-main-influx` in nix-grafana belongs to an external
-  InfluxDB (dsp25), not to the homelab monitoring.
