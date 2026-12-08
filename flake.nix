@@ -198,6 +198,96 @@
           meta.description = "Re-encrypt all sops files to .sops.yaml with new data keys";
         };
 
+        # New values for every secret this repo can change alone; see the
+        # header of flake/sops-rotate.sh. Dry run unless `-- --apply`.
+        sops-rotate = {
+          type = "app";
+          program = lib.getExe (
+            pkgs.writeShellApplication {
+              name = "sops-rotate";
+              runtimeInputs = with pkgs; [
+                sops
+                jq
+                openssl
+                coreutils
+                git
+              ];
+              runtimeEnv = {
+                OIDC_CLIENTS = pkgs.writeText "oidc-clients.json" (builtins.toJSON inventory.oidcClients);
+                SOPS_YAML = sopsYaml;
+              };
+              text = builtins.readFile ./flake/sops-rotate.sh;
+            }
+          );
+          meta.description = "Rotate every secret that needs no third party";
+        };
+
+        # One-off: whole env files stored as one sops value -> one sops key per
+        # variable, under `vars.<name>.<VAR>` in the same file. The old blob
+        # stays until the Nix side builds the env file from the single keys.
+        # Prints only variable names, never values.
+        sops-split-env = {
+          type = "app";
+          program = lib.getExe (
+            pkgs.writeShellApplication {
+              name = "sops-split-env";
+              runtimeInputs = with pkgs; [
+                sops
+                jq
+              ];
+              text = ''
+                [ -f .sops.yaml ] || { echo "run this from the repo root" >&2; exit 1; }
+                # file | sops path of the blob | name under vars.
+                blobs='
+                services/listmonk/secrets.enc.yaml|["listmonk-env"]|listmonk-env
+                services/sure/secrets.enc.yaml|["sure-env"]|sure-env
+                services/sure/secrets.enc.yaml|["ing-sync-env"]|ing-sync-env
+                services/opencloud/secrets.enc.yaml|["opencloud-env"]|opencloud-env
+                services/hedgedoc/secrets.enc.yaml|["env"]|env
+                services/keycloak/secrets.enc.yaml|["keycloak-env"]|keycloak-env
+                services/paperless/secrets.enc.yaml|["paperless-creds"]["env"]|paperless-env
+                services/nginx/secrets.enc.yaml|["acme-inwx-env"]|acme-inwx-env
+                '
+                while IFS='|' read -r file path name; do
+                  file=$(echo "$file" | xargs)
+                  [ -n "$file" ] || continue
+                  echo "== $file $path -> vars.$name"
+                  plain=$(sops decrypt --extract "$path" "$file")
+
+                  # every non-empty, non-comment line must be VAR=value
+                  ok=1
+                  while IFS= read -r line; do
+                    case "$line" in "" | "#"*) continue ;; esac
+                    line=''${line#export }
+                    if ! [[ $line =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+                      echo "  a line is not VAR=value (multi-line value?), blob left as is" >&2
+                      ok=0
+                      break
+                    fi
+                  done <<< "$plain"
+                  [ "$ok" = 1 ] || continue
+
+                  while IFS= read -r line; do
+                    case "$line" in "" | "#"*) continue ;; esac
+                    line=''${line#export }
+                    var=''${line%%=*}
+                    val=''${line#*=}
+                    # one pair of surrounding quotes, as systemd strips them
+                    if [[ $val =~ ^\"(.*)\"$ ]] || [[ $val =~ ^\'(.*)\'$ ]]; then
+                      val=''${BASH_REMATCH[1]}
+                    fi
+                    sops set "$file" "[\"vars\"][\"$name\"][\"$var\"]" "$(printf '%s' "$val" | jq -Rs .)"
+                    echo "  $var"
+                  done <<< "$plain"
+                done <<< "$blobs"
+                echo
+                echo "done. Paste the output above (names only) back to Claude."
+              '';
+            }
+          );
+          meta.description = "Split env-file sops values into one key per variable";
+        };
+
         # Ssh host key (= sops identity) for a new homelab container, made
         # here instead of on the host: writes `age` into inventory/nodes.nix
         # and the private key into hosts/homelab/container-keys.enc.json.

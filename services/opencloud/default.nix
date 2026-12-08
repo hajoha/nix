@@ -11,12 +11,18 @@ let
 in
 {
 
-  sops.secrets."opencloud-env" = {
-    format = "yaml";
+  # vars.opencloud-env.* in ./secrets.enc.yaml, one key per variable.
+  # OC_SERVICE_ACCOUNT_ID/SECRET belong to OpenCloud's internal service
+  # account: change them only together with OpenCloud's own config.
+  homelab.sopsEnv.opencloud-env = {
     sopsFile = ./secrets.enc.yaml;
+    vars = [
+      "OC_JWT_SECRET"
+      "COLLABORATION_WOPI_SECRET"
+      "OC_SERVICE_ACCOUNT_ID"
+      "OC_SERVICE_ACCOUNT_SECRET"
+    ];
     owner = "opencloud";
-    group = "opencloud";
-    mode = "0440";
   };
   services.collabora-online = {
     enable = true;
@@ -278,7 +284,7 @@ in
 
       COLLABORATION_APP_PROOF_DISABLE = "true";
     };
-    environmentFile = config.sops.secrets."opencloud-env".path;
+    environmentFile = config.sops.templates."opencloud-env.env".path;
   };
 
   services.radicale = {

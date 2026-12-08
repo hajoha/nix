@@ -3,6 +3,7 @@
 #
 #   services/<svc>/*.enc.yaml        the node's `age` key + its `sopsReaders`
 #   services/<svc>/postgres.enc.yaml  ... + nix-postgres   (nodes with db = true)
+#   services/<svc>/oidc.enc.yaml      ... + nix-keycloak   (inventory/oidc.nix)
 #   hosts/<host>/*.enc.{yaml,json}   that host's key from keys.nix
 #   everything else                  admins only
 #
@@ -27,7 +28,7 @@ let
     filterAttrs
     mapAttrsToList
     ;
-  inherit (import ./default.nix { inherit lib; }) nodes;
+  inherit (import ./default.nix { inherit lib; }) nodes oidcClients;
   keys = import ./keys.nix;
   raw = import ./nodes.nix;
   classic = keys.classicAge or true;
@@ -78,6 +79,10 @@ let
       lib.optional (n.db or false) (
         rule "${dir}/postgres\\.enc\\.yaml$" (ageOf "nix-postgres" ++ readers)
       )
+      # OIDC client secrets: Keycloak sets them, the service uses them
+      ++ lib.optional (lib.any (c: c.node == name) (lib.attrValues oidcClients)) (
+        rule "${dir}/oidc\\.enc\\.yaml$" (ageOf "nix-keycloak" ++ readers)
+      )
       ++ [ (rule "${dir}/.*\\.enc\\.yaml$" readers) ]
     ) withKey
   );
@@ -89,6 +94,7 @@ let
   fallbackRules = [
     # Any other service file (incl. postgres.enc.yaml of nodes without a key)
     (rule "services/.*/postgres\\.enc\\.yaml$" (ageOf "nix-postgres"))
+    (rule "services/.*/oidc\\.enc\\.yaml$" (ageOf "nix-keycloak"))
     (rule ".*\\.enc\\.(yaml|toml|json|env|ini)$" [ ])
   ];
 

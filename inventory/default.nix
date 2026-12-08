@@ -90,6 +90,24 @@ let
   databases = lib.mapAttrsToList (name: _: nodes.${name}.service) (
     lib.filterAttrs (_: n: n.db or false) raw
   );
+
+  # Keycloak OIDC clients (./oidc.nix) with absolute redirect URIs and the
+  # service dir that holds their secret.
+  oidcClients = lib.mapAttrs (
+    clientId: c:
+    let
+      n = raw.${c.node};
+      host = c.host or (n.sub or n.hostname);
+    in
+    {
+      inherit clientId;
+      inherit (c) node;
+      service = nodes.${c.node}.service;
+      redirectUris = map (
+        r: if lib.hasPrefix "/" r then "https://${host}.${baseDomain}${r}" else r
+      ) c.redirects;
+    }
+  ) (import ./oidc.nix);
 in
 {
   inherit
@@ -99,6 +117,7 @@ in
     mailAlerts
     nodes
     databases
+    oidcClients
     ;
 
   # Module that fills the typed `homelab.*` options (modules/nixos/homelab.nix)
@@ -106,7 +125,7 @@ in
   homelabConfig.homelab = {
     domain = baseDomain;
     sso.realm = keycloakRealm;
-    inherit databases;
+    inherit databases oidcClients;
     nodes = lib.mapAttrs (
       _: n:
       {

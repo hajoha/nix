@@ -23,6 +23,7 @@ in
     ../../services/ssh/root.nix
     ./container-network-ready.nix
     ./sops-age-pq.nix
+    ./sops-env.nix
   ];
 
   # Generated on the host by homelab-container-prepare; its age recipient is

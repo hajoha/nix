@@ -409,10 +409,15 @@ in
   sops = {
     defaultSopsFile = ./secrets.enc.yaml;
     validateSopsFiles = false;
+    # Keycloak clients "seerr" and "aurral" (set there by keycloak-oidc-sync)
     secrets.oidc_client_secret = {
+      sopsFile = ./oidc.enc.yaml;
+      key = "seerr";
       owner = "root";
     };
     secrets.aurral_oidc_client_secret = {
+      sopsFile = ./oidc.enc.yaml;
+      key = "aurral";
       owner = "root";
     };
 

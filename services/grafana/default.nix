@@ -21,7 +21,10 @@ in
     "GRAFANA_SECRET_KEY" = {
       owner = "grafana";
     };
+    # Keycloak client "grafana-oauth" (set there by keycloak-oidc-sync)
     "GRAFANA_KEYCLOAK_SECRET" = {
+      sopsFile = ./oidc.enc.yaml;
+      key = "grafana-oauth";
       owner = "grafana";
     };
     # token of the ntfy user "alerts" (hosts/hetzner-vps-01/notify.nix)

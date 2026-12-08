@@ -95,7 +95,11 @@ in
 {
   sops.defaultSopsFile = ./secrets.enc.yaml;
   # read via LoadCredential, so root-only is enough
-  sops.secrets."oidc-client-secret" = { }; # Keycloak client "homepage"
+  # Keycloak client "homepage" (set there by keycloak-oidc-sync)
+  sops.secrets."oidc-client-secret" = {
+    sopsFile = ./oidc.enc.yaml;
+    key = "homepage";
+  };
   sops.secrets."cookie-secret" = { }; # 32 random bytes: openssl rand -hex 16
 
   services.oauth2-proxy = {

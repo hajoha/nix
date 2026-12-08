@@ -16,7 +16,10 @@ in
   sops.defaultSopsFile = ./secrets.enc.yaml;
 
   sops.secrets = {
+    # Keycloak client "headplane" (set there by keycloak-oidc-sync)
     "headplane/OIDC_CLIENT_SECRET" = {
+      sopsFile = ./oidc.enc.yaml;
+      key = "headplane";
       owner = "headscale";
     };
     "headplane/serverCookieSecret" = {

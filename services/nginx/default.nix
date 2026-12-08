@@ -143,7 +143,13 @@ in
     };
   };
   # 2. Tell sops-nix which keys to decrypt
-  sops.secrets."acme-inwx-env" = {
+  # INWX login for the DNS-01 challenge, vars.acme-inwx-env.* in ./secrets.enc.yaml
+  homelab.sopsEnv.acme-inwx-env = {
+    sopsFile = ./secrets.enc.yaml;
+    vars = [
+      "INWX_USERNAME"
+      "INWX_PASSWORD"
+    ];
     owner = "acme";
   };
   services.nginx = {
@@ -571,7 +577,7 @@ in
       # This ensures Nginx reloads whenever the certificate is renewed
       reloadServices = [ "nginx.service" ];
 
-      environmentFile = config.sops.secrets."acme-inwx-env".path;
+      environmentFile = config.sops.templates."acme-inwx-env.env".path;
       dnsAuthoritativePropagationCheck = false;
       dnsRecursivePropagationCheck = false;
     };

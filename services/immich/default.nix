@@ -16,8 +16,10 @@ in
   # 1. SOPS Configuration
   sops.defaultSopsFile = ./secrets.enc.yaml;
 
+  # Keycloak client "immich" (set there by keycloak-oidc-sync)
   sops.secrets."immich-oauth-client-secret" = {
-    # File should contain: DB_PASSWORD
+    sopsFile = ./oidc.enc.yaml;
+    key = "immich";
     owner = "immich";
   };
 

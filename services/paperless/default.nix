@@ -12,11 +12,12 @@ in
 {
   # 1. SOPS Configuration
   sops.defaultSopsFile = ./secrets.enc.yaml;
+  # DB password: ./postgres.enc.yaml. OIDC client secret: ./oidc.enc.yaml
+  # key `paperless` (also set in Keycloak by keycloak-oidc-sync).
   sops.secrets = {
-    "paperless-creds/env" = {
-      owner = "paperless";
-    };
-    "paperless-creds/oidcSecret" = {
+    "oidc-client-secret" = {
+      sopsFile = ./oidc.enc.yaml;
+      key = "paperless";
       owner = "paperless";
     };
     "env" = {
@@ -28,10 +29,9 @@ in
     owner = "paperless";
 
     content = ''
-      ${config.sops.placeholder."paperless-creds/env"}
       PAPERLESS_DBPASS=${config.sops.placeholder."env"}
       PAPERLESS_SOCIALACCOUNT_PROVIDERS='{"openid_connect": {"OAUTH_PKCE_ENABLED": "True", "APPS": [{"provider_id": "keycloak", "name": "SSO", "client_id": "paperless", "secret": "${
-        config.sops.placeholder."paperless-creds/oidcSecret"
+        config.sops.placeholder."oidc-client-secret"
       }", "settings": {"server_url": "${sso.issuer}/.well-known/openid-configuration"}}]}}'
     '';
   };
@@ -52,6 +52,7 @@ in
       PAPERLESS_DBHOST = nodes.nix-postgres.ip;
       PAPERLESS_DBPORT = toString nodes.nix-postgres.port;
       PAPERLESS_DBUSER = "paperless"; # Ensure this user exists in Postgres
+      PAPERLESS_DBNAME = "paperless";
 
       # Tika & Gotenberg (Running locally in this same container)
       PAPERLESS_TIKA_ENABLED = "1";

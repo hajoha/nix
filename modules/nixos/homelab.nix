@@ -65,6 +65,16 @@ in
       '';
     };
 
+    oidcClients = mkOption {
+      type = types.attrsOf types.anything;
+      default = { };
+      description = ''
+        Keycloak OIDC clients from inventory/oidc.nix: clientId, node, service,
+        redirectUris. The secret is key <clientId> in
+        services/<service>/oidc.enc.yaml.
+      '';
+    };
+
     sso = {
       realm = mkOption { type = types.str; };
       node = mkOption {
