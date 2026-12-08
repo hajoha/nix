@@ -1,0 +1,24 @@
+id = "local/git-projects"
+name = "Git Projects"
+version = "1.0.0"
+plugin_api = 3
+author = "local"
+license = "MIT"
+icon = "folder-open"
+description = "Lists every directory in ~/git and opens it in Zed. Type /git (Mod+Z)."
+dependencies = ["find", "zeditor"]
+
+[[setting]]
+key = "root"
+type = "folder"
+label_key = "settings.root.label"
+description_key = "settings.root.description"
+default = "~/git"
+
+[[launcher_provider]]
+id = "provider"
+entry = "git_projects.luau"
+prefix = "git"
+glyph = "folder-open"
+include_in_global_search = false
+debounce_ms = 0

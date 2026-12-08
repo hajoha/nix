@@ -28,6 +28,10 @@
     settings = ./noctalia/config.toml;
   };
 
+  # Local plugin (~/.local/share/noctalia/plugins = Noctalia's built-in
+  # "local" source); enabled in config.toml [plugins]. Mod+Z → /git.
+  xdg.dataFile."noctalia/plugins/git-projects".source = ./noctalia/plugins/git-projects;
+
   # Templates noctalia renders from the active palette. The outputs
   # (~/.config/niri/noctalia.kdl, ~/.config/alacritty/noctalia.toml) are
   # written at runtime and are deliberately not managed here.

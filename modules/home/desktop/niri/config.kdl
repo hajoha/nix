@@ -387,7 +387,7 @@ binds {
     Mod+Return { spawn "alacritty"; }
         // ── Launching
     Mod+D hotkey-overlay-title="Launcher" { spawn "noctalia" "msg" "panel-toggle" "launcher"; }
-    Mod+Z hotkey-overlay-title="Launcher" { spawn "noctalia" "msg" "panel-toggle" "launcher /zed"; }
+    Mod+Z hotkey-overlay-title="Projects (~/git) in Zed" { spawn "noctalia" "msg" "panel-toggle" "launcher /git"; }
     Mod+V { spawn "noctalia" "msg" "panel-toggle" "clipboard"; }
     Mod+S hotkey-overlay-title="Control center" { spawn "noctalia" "msg" "panel-toggle" "control-center"; }
     Mod+X hotkey-overlay-title="Session menu" { spawn "noctalia" "msg" "panel-toggle" "session"; }

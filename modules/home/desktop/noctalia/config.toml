@@ -273,3 +273,9 @@ enabled = true
 timeout = 330
 action  = "screen_off"
 enabled = true
+
+# ── Plugins ──────────────────────────────────────────────────
+# local/git-projects lives in ./plugins/git-projects and is installed to
+# ~/.local/share/noctalia/plugins by noctalia.nix. /git lists ~/git/*.
+[plugins]
+enabled = ["local/git-projects"]
