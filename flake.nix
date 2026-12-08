@@ -130,18 +130,17 @@
       legacyPackages.${system}.containers = lib.mapAttrs (
         _: c: c.config.system.build.toplevel
       ) self.nixosConfigurations.homelab.config.containers;
-      checks =
-        lib.recursiveUpdate
-          (builtins.mapAttrs (_: deployLib': deployLib'.deployChecks self.deploy) inputs.deploy-rs.lib)
-          {
-            ${system}.sops-config = pkgs.runCommand "sops-config-up-to-date" { } ''
-              if ! diff -u ${./.sops.yaml} ${sopsYaml}; then
-                echo ".sops.yaml is out of date, run: nix run .#sops-config" >&2
-                exit 1
-              fi
-              touch $out
-            '';
-          };
+      # No deploy-rs deployChecks: both (deploy-schema via toJSON, and
+      # deploy-activate) depend on the whole homelab system, so
+      # `nix flake check` -- which `deploy` runs first -- would build it all
+      # locally despite remoteBuild = true.
+      checks.${system}.sops-config = pkgs.runCommand "sops-config-up-to-date" { } ''
+        if ! diff -u ${./.sops.yaml} ${sopsYaml}; then
+          echo ".sops.yaml is out of date, run: nix run .#sops-config" >&2
+          exit 1
+        fi
+        touch $out
+      '';
 
       packages.${system} = {
         sd-image-pi3 = self.nixosConfigurations.pi3-sendspin.config.system.build.sdImage;
@@ -158,6 +157,35 @@
             echo "wrote .sops.yaml; re-encrypt changed files with: sops updatekeys <file>"
           ''}";
           meta.description = "Regenerate .sops.yaml from the inventory";
+        };
+
+        # Re-encrypt every sops file to the current .sops.yaml recipients AND a
+        # fresh data key. updatekeys alone keeps the old data key, so old
+        # ciphertexts in git history (e.g. to classic X25519 keys) would still
+        # unlock the new files. Needs an admin identity that can decrypt all.
+        sops-rekey = {
+          type = "app";
+          program = lib.getExe (
+            pkgs.writeShellApplication {
+              name = "sops-rekey";
+              runtimeInputs = with pkgs; [
+                sops
+                git
+              ];
+              text = ''
+                [ -f .sops.yaml ] || { echo "run this from the repo root" >&2; exit 1; }
+                nix run .#sops-config >/dev/null
+                git ls-files -z | grep -zE '\.enc\.(yaml|toml|json|env|ini)$' |
+                  while IFS= read -r -d "" f; do
+                    echo "== $f"
+                    sops updatekeys --yes "$f"
+                    sops rotate --in-place "$f"
+                  done
+                echo "done; review with git diff, then commit and deploy"
+              '';
+            }
+          );
+          meta.description = "Re-encrypt all sops files to .sops.yaml with new data keys";
         };
 
         # Ssh host key (= sops identity) for a new homelab container, made

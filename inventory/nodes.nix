@@ -8,6 +8,8 @@
 #   port      primary service port (used by nginx / other services)
 #   age       the node's age key (ssh-to-age of its ssh host key); it can
 #             decrypt services/<service>/*.enc.yaml. See inventory/sops.nix.
+#   agePq     the node's post-quantum age key (age1pq1…, generated on the host
+#             next to the ssh key; `homelab-age-keys` prints both)
 #   sopsReaders  other nodes that may also decrypt this service's secrets
 #   db        true -> nix-postgres creates database + user "<service>" and
 #             syncs its password from services/<service>/postgres.enc.yaml

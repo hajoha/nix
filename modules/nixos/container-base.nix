@@ -22,6 +22,7 @@ in
     ../../user/root.nix
     ../../services/ssh/root.nix
     ./container-network-ready.nix
+    ./sops-age-pq.nix
   ];
 
   # Generated on the host by homelab-container-prepare; its age recipient is
@@ -33,6 +34,12 @@ in
     }
   ];
   sops.age.sshKeyPaths = [ "${hostKeyDir}/ssh_host_ed25519_key" ];
+  # + post-quantum key, also generated on the host; its recipient is the
+  # node's `agePq` in inventory/nodes.nix
+  homelab.sopsAgePq = {
+    enable = true;
+    source = "${hostKeyDir}/age-pq.txt";
+  };
 
   systemd.services.homelab-ifnames = {
     description = "Rename nspawn macvlans to their VLAN names";

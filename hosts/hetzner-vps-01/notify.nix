@@ -177,6 +177,7 @@ in
       certificatesResolvers.letsencrypt.acme = {
         storage = "${config.services.traefik.dataDir}/acme.json";
         httpChallenge.entryPoint = "web";
+        keyType = "EC384"; # default is EC256 (P-256)
       };
     };
 

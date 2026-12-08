@@ -1,4 +1,9 @@
 { pkgs, lib, ... }:
+let
+  # Zed's auto-downloaded CodeLLDB is a generic Linux binary that doesn't run on
+  # NixOS, so point Zed at the nixpkgs build instead.
+  codelldb = "${pkgs.vscode-extensions.vadimcn.vscode-lldb}/share/vscode/extensions/vadimcn.vscode-lldb/adapter/codelldb";
+in
 {
 
   home.packages = with pkgs; [
@@ -8,6 +13,23 @@
   programs.zed-editor = {
     enable = true;
     mutableUserSettings = false;
+
+    # On Zed's PATH only: language servers, formatters and debuggers
+    # (the CLion / PyCharm replacement toolchain).
+    extraPackages = with pkgs; [
+      # C / C++
+      clang-tools # clangd, clang-format, clang-tidy
+      cmake
+      cmake-language-server
+      gdb
+      lldb
+      # Python
+      pyright
+      ruff
+      (python3.withPackages (ps: [ ps.debugpy ]))
+      # Rust
+      rust-analyzer
+    ];
     # This populates the userSettings "auto_install_extensions"
     extensions = [
       "nix"
@@ -18,6 +40,30 @@
       "latex"
       "python"
       "typescript"
+      "cmake"
+      "dockerfile"
+      "sql"
+    ];
+
+    # JetBrains debugger keys on top of the JetBrains base keymap
+    userKeymaps = [
+      {
+        context = "Editor";
+        bindings = {
+          "ctrl-f8" = "editor::ToggleBreakpoint";
+        };
+      }
+      {
+        bindings = {
+          "shift-f9" = "debugger::Start";
+          "f9" = "debugger::Continue";
+          "f8" = "debugger::StepOver";
+          "f7" = "debugger::StepInto";
+          "shift-f8" = "debugger::StepOut";
+          "ctrl-f2" = "debugger::Stop";
+          "ctrl-f5" = "debugger::RerunSession";
+        };
+      }
     ];
 
     # Everything inside of these brackets are Zed options
@@ -102,6 +148,18 @@
           settings = {
             fixAll = true;
             organizeImports = true;
+          };
+        };
+
+        clangd = {
+          binary = {
+            path_lookup = true;
+            arguments = [
+              "--background-index"
+              "--clang-tidy"
+              "--header-insertion=iwyu"
+              "--completion-style=detailed"
+            ];
           };
         };
 
@@ -194,6 +252,49 @@
       };
 
       vim_mode = false;
+
+      # --- Debugger (DAP) ---
+      dap = {
+        CodeLLDB.binary = codelldb;
+      };
+      debugger = {
+        dock = "bottom";
+        save_breakpoints = true;
+        button = true;
+      };
+
+      # --- JetBrains-like layout ---
+      project_panel = {
+        dock = "left";
+        auto_reveal_entries = true;
+        indent_guides.show = "always";
+      };
+      outline_panel.dock = "right"; # "Structure" tool window
+      git_panel.dock = "left";
+      gutter = {
+        line_numbers = true;
+        breakpoints = true;
+        runnables = true; # run/debug gutter icons for tests and main()
+        folds = true;
+      };
+      toolbar = {
+        breadcrumbs = true;
+        quick_actions = true;
+      };
+      tab_bar.show_nav_history_buttons = true;
+      tabs = {
+        file_icons = true;
+        git_status = true;
+        show_diagnostics = "errors";
+      };
+      inlay_hints = {
+        enabled = true; # parameter names / inferred types like JetBrains
+        show_type_hints = true;
+        show_parameter_hints = true;
+      };
+      git.inline_blame.enabled = true; # "Annotate" lite
+      diagnostics.inline.enabled = true;
+      indent_guides.enabled = true;
 
       # Tell Zed to use direnv and direnv can use a flake.nix environment
       load_direnv = "shell_hook";

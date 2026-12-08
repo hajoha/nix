@@ -14,9 +14,13 @@ environment {
     QT_WAYLAND_DISABLE_WINDOWDECORATION "1"
     _JAVA_AWT_WM_NONREPARENTING "1"
 
-    // Uncomment together with the xwayland-satellite spawn below
-    // if you need X11 apps.
-    // DISPLAY ":0"
+    // DISPLAY is set by niri itself (xwayland-satellite below).
+}
+
+// X11 apps (e.g. anydesk): niri starts xwayland-satellite on demand and
+// exports DISPLAY. The path is filled in by modules/home/desktop/niri.nix.
+xwayland-satellite {
+    path "@xwaylandSatellite@"
 }
 
 // ─────────────────────────────────────────────────────────────

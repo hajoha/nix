@@ -51,6 +51,21 @@
     "nix-command"
     "flakes"
   ];
+  # Lets hajoha use the caches from flake.nix nixConfig (and copy unsigned
+  # paths to/from this machine). Root-equivalent, but hajoha has sudo anyway.
+  nix.settings.trusted-users = [
+    "root"
+    "hajoha"
+  ];
+  # The same caches system-wide, so root / nixos-rebuild uses them too.
+  nix.settings.extra-substituters = [
+    "https://noctalia.cachix.org"
+    "https://tranquil.cachix.org"
+  ];
+  nix.settings.extra-trusted-public-keys = [
+    "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="
+    "tranquil.cachix.org-1:PoO+mGL6a6LcJiPakMDHN4E218/ei/7v2sxeDtNkSRg="
+  ];
 
   environment.sessionVariables.NIXOS_OZONE_WL = "1";
   boot.loader.systemd-boot.enable = true;
@@ -186,6 +201,9 @@
   services.tailscale = {
     enable = true;
     useRoutingFeatures = "client";
+    # Lets hajoha (and so `tailscale systray`, which is not root) connect,
+    # disconnect and switch exit nodes; without it those clicks are refused.
+    extraSetFlags = [ "--operator=hajoha" ];
   };
 
   # Same `dev-vm` as on the work laptop: `cd ~/git/<repo> && dev-vm claude`.

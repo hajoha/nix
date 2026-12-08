@@ -557,6 +557,9 @@ in
     acceptTerms = true;
     defaults.group = "nginx"; # This allows the nginx group to read the certs
     defaults.enableDebugLogs = true;
+    # P-384 instead of the default P-256 (ec256); see NSA PQC advisory 2026-12.
+    # Changing keyType changes the cert hash, so the next acme run re-issues.
+    defaults.keyType = "ec384";
     certs."${baseDomain}" = {
       extraDomainNames = [
         "*.${baseDomain}"

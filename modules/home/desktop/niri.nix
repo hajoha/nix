@@ -2,6 +2,7 @@
 # The niri config itself lives in ./niri/config.kdl (plain KDL, copied from the
 # work laptop) so both machines can be kept in sync with a diff.
 {
+  lib,
   pkgs,
   config,
   ...
@@ -11,8 +12,8 @@
   # ~/.config/niri/config.kdl from this string and runs `niri validate` on it.
   programs.niri.config =
     builtins.replaceStrings
-      [ "@noctaliaKdl@" ]
-      [ "${config.xdg.configHome}/niri/noctalia.kdl" ]
+      [ "@noctaliaKdl@" "@xwaylandSatellite@" ]
+      [ "${config.xdg.configHome}/niri/noctalia.kdl" (lib.getExe pkgs.xwayland-satellite) ]
       (builtins.readFile ./niri/config.kdl);
 
   home.packages = with pkgs; [
