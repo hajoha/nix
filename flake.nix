@@ -125,6 +125,22 @@
       inherit (hosts) homeConfigurations;
 
       deploy.nodes.homelab = homelab.deployNode;
+      # The VPS: root login is off, so deploy-rs logs in as mng and asks for
+      # its sudo password (interactiveSudo). Built here, then copied over
+      # (mng is a trusted nix user, hosts/hetzner-vps-01/configuration.nix).
+      # Same address as the WireGuard endpoint in hosts/hetzner-vps-01/wg-peer.sh.
+      deploy.nodes.hetzner-vps-01 = {
+        hostname = "89.167.0.183";
+        sshUser = "mng";
+        interactiveSudo = true;
+        remoteBuild = false;
+        magicRollback = true;
+        autoRollback = true;
+        profiles.system = {
+          user = "root";
+          path = deployLib.activate.nixos self.nixosConfigurations.hetzner-vps-01;
+        };
+      };
 
       # One container's system, e.g. `nix build .#containers.nix-paperless`
       legacyPackages.${system}.containers = lib.mapAttrs (

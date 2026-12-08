@@ -28,6 +28,13 @@ rsync -a --delete --exclude '/result*' --exclude '/homelab*' --exclude '/.git' -
 ssh root@10.60.0.4 nixos-rebuild switch --accept-flake-config --flake path:/root/home-nix#homelab
 ```
 
+The VPS (`hetzner-vps-01`) is built locally and copied over; deploy-rs logs
+in as `mng` and asks for its sudo password:
+
+```bash
+deploy .#hetzner-vps-01
+```
+
 ## Updates and deploys (GitHub)
 
 `main` is what runs on the homelab host. GitHub tells it about new PRs and
