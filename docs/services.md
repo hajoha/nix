@@ -60,4 +60,3 @@ Other machines in this repo:
 | `hetzner-vps-01` | WireGuard hub (tunnel to home-openwrt), ssh with fail2ban, `monitor.<domain>`: ntfy (`notify.`), Gatus status page (`status.`) behind Traefik; probes from outside | `hosts/hetzner-vps-01/` |
 | `nixmaschine` | desktop (NixOS + home-manager) | `hosts/nixmaschine/` |
 | `haa` | work laptop, standalone home-manager | `hosts/nixarbeitsmaschine/` |
-| `pi3-sendspin` | Raspberry Pi 3, Sendspin player ("Wohnzimmer") | `hosts/pi3-sendspin/` |

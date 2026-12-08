@@ -142,12 +142,6 @@
         touch $out
       '';
 
-      packages.${system} = {
-        sd-image-pi3 = self.nixosConfigurations.pi3-sendspin.config.system.build.sdImage;
-      };
-      packages.aarch64-linux.sd-image-pi3 =
-        self.nixosConfigurations.pi3-sendspin.config.system.build.sdImage;
-
       apps.${system} = {
         # Regenerate .sops.yaml from the inventory (run from the repo root).
         sops-config = {

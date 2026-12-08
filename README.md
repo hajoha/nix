@@ -10,7 +10,7 @@ work laptop (`haa`, standalone home-manager), a Hetzner VPS and a Raspberry Pi.
 flake.nix               inputs + wiring only
 flake/
   homelab.nix           the homelab host + its deploy-rs node
-  hosts.nix             nixmaschine, hetzner-vps-01, pi3-sendspin, homeConfigurations.haa
+  hosts.nix             nixmaschine, hetzner-vps-01, homeConfigurations.haa
 inventory/
   nodes.nix             ONE entry per container: ip, port, names, firewall, db, age key
   keys.nix              admin + host age keys
