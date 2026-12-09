@@ -16,7 +16,7 @@ All IPs are on the service VLAN `10.60.1.0/24`. The public name is
 | nix-adguard | .16 | 3000 | adguardhome | | | DNS for the containers (53 tcp/udp) |
 | nix-postgres | .20 | 5432 | postgres | | | databases for every `db = true` node |
 | nix-keycloak | .22 | 8080 | keycloak | yes | | SSO (`sso.<domain>`), issuer for every `sso = true` node |
-| nix-headscale | .30 | 8080 | headscale | | yes | Tailscale control server, DERP/STUN 3478/udp |
+| nix-netbird | .30 | 8011 | netbird | | yes | NetBird VPN: management, signal, relay, dashboard (`netbird.<domain>`), STUN 3478/udp |
 | nix-hooks | .18 | 9000 | hooks | | | GitHub webhooks → host CI ([deploy.md](deploy.md)) |
 | **Observability** ([monitoring.md](monitoring.md)) |
 | nix-loki | .27 | 3100 | loki | | | logs, 30 days, no default gateway |
@@ -60,3 +60,34 @@ Other machines in this repo:
 | `hetzner-vps-01` | WireGuard hub (tunnel to home-openwrt), ssh with fail2ban, `monitor.<domain>`: ntfy (`notify.`), Gatus status page (`status.`) behind Traefik; probes from outside | `hosts/hetzner-vps-01/` |
 | `nixmaschine` | desktop (NixOS + home-manager) | `hosts/nixmaschine/` |
 | `haa` | work laptop, standalone home-manager | `hosts/nixarbeitsmaschine/` |
+
+## NetBird (VPN)
+
+`nix-netbird` runs the whole NetBird server (management, signal, relay with
+STUN, dashboard) behind nix-nginx at `netbird.<domain>`. Login is Keycloak,
+public PKCE client `netbird` (created by keycloak-oidc-sync). The routing
+peer for the LAN and the exit node is the OpenWrt router (`home-openwrt`).
+
+The router must forward **3478/udp** (STUN) to `10.60.1.30`. That was already
+done for Headscale. 
+
+One-time setup:
+
+1. Secrets: `sops services/netbird/secrets.enc.yaml` with
+   `data-store-encryption-key: <openssl rand -base64 32>` (never rotate) and
+   `relay-auth-secret: <openssl rand -base64 32>`.
+2. Deploy, then log in at `https://netbird.<domain>`. The first user
+   becomes the owner.
+3. Routing peer: the router, enrolled by hand with a setup key
+   (`netbird up --management-url https://netbird.<domain> --setup-key …
+   --disable-client-routes --disable-dns`).
+4. API token for netbird-sync: dashboard → Team → Service Users → new user
+   with role admin → create a token, then
+   `sops set services/netbird/secrets.enc.yaml '["api-token"]' '"nbp_…"'`.
+5. Groups, the `homelab` network (10.60.0.0/16), the exit node route,
+   access policies and the `hackler.io` → adguard nameserver come from
+   `services/netbird/acl.nix`. netbird-sync applies them on every deploy:
+   it creates and updates by name and never deletes anything.
+   Check with `journalctl -M nix-netbird -u netbird-sync`.
+6. Clients: `netbird up` (nixmaschine has the management URL preset),
+   otherwise `netbird up --management-url https://netbird.<domain>`.

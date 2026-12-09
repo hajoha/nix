@@ -173,7 +173,7 @@ icon_color         = "primary"
 
 [widget.tray]
 drawer       = true
-pinned       = ["nm-applet", "tailscale"]
+pinned       = ["nm-applet", "netbird"]
 hide_passive = true
 icon_type    = "symbolic"
 

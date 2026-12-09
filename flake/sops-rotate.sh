@@ -83,7 +83,7 @@ set_key services/tranquil/secrets.enc.yaml '["jwt_secret"]' "$(rand_b64 48)"
 set_key services/tranquil/secrets.enc.yaml '["dpop_secret"]' "$(rand_b64 48)"
 set_key services/opencloud/secrets.enc.yaml '["vars"]["opencloud-env"]["OC_JWT_SECRET"]' "$(rand_alnum 48)"
 set_key services/opencloud/secrets.enc.yaml '["vars"]["opencloud-env"]["COLLABORATION_WOPI_SECRET"]' "$(rand_alnum 48)"
-set_key services/headscale/secrets.enc.yaml '["headplane"]["serverCookieSecret"]' "$(rand_alnum 32)"
+set_key services/netbird/secrets.enc.yaml '["relay-auth-secret"]' "$(rand_b64 32)"
 
 echo
 echo "== obsolete keys (blobs that were split, OIDC secrets now in oidc.enc.yaml)"
@@ -110,7 +110,6 @@ drop_key services/homepage/secrets.enc.yaml '["oidc-client-secret"]'
 drop_key services/vikunja/secrets.enc.yaml '["oidc-client-secret"]'
 drop_key services/immich/secrets.enc.yaml '["immich-oauth-client-secret"]'
 drop_key services/tranquil/secrets.enc.yaml '["sso_client_secret"]'
-drop_key services/headscale/secrets.enc.yaml '["headplane"]["OIDC_CLIENT_SECRET"]'
 drop_key services/nixarr/secrets.enc.yaml '["oidc_client_secret"]'
 drop_key services/nixarr/secrets.enc.yaml '["aurral_oidc_client_secret"]'
 
@@ -126,11 +125,12 @@ cat <<'EOF'
   encrypt data at rest (rotating = data loss unless migrated):
     sure ACTIVE_RECORD_ENCRYPTION_*, sure-secret-key-base, tranquil master_key,
     commafeed tt-rss-feed-crypt-key, grafana GRAFANA_SECRET_KEY,
+    netbird data-store-encryption-key,
     borg_passphrase (borg key change-passphrase first)
   at a third party (new value there first, then sops):
     nginx INWX_*, homelab github token, hooks webhook-secret (GitHub webhook),
     sure SMTP_* / tranquil smtp_*, ing-sync FINTS_* / SURE_API_KEY,
-    hetzner wireguard keys (both ends), ntfy hashes/token (VPS), headplane api key
+    hetzner wireguard keys (both ends), ntfy hashes/token (VPS)
   only the service can change them:
     Keycloak admin password (UI), keycloak sync-user-password (user sops-sync), grafana admin password (Grafana UI),
     opencloud OC_SERVICE_ACCOUNT_*, grimmory_db_password (MariaDB), postgres/unifi POSTGRES_*

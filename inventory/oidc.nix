@@ -15,6 +15,12 @@
 #   public     true -> public client with PKCE (S256), no secret: for apps
 #              that keep their OIDC settings in their own UI/database, so a
 #              sops secret could not reach them anyway. No oidc.enc.yaml key.
+#   logoutRedirects  allowed post-logout redirects (same syntax as
+#              `redirects`); without them Keycloak answers a logout that
+#              redirects back with "Invalid redirect uri". Set, not added to.
+#   groups     realm groups the sync creates (members are set by hand in
+#              Keycloak); the client then gets a `groups` claim (group names,
+#              ID + access token + userinfo).
 #
 # Home Assistant and OpenCloud web are public clients too, still hand-made.
 {
@@ -62,12 +68,22 @@
     node = "nix-vikunja";
     redirects = [ "/auth/openid/keycloak" ];
   };
-  headplane = {
-    node = "nix-headscale";
-    redirects = [
-      "/oidc/callback"
-      "/admin/oidc/callback"
+  # Dashboard + `netbird up` / netbird-ui (local PKCE callback ports).
+  netbird = {
+    node = "nix-netbird";
+    public = true;
+    # admin / user ACLs in services/netbird/acl.nix
+    groups = [
+      "netbird-admins"
+      "netbird-users"
     ];
+    redirects = [
+      "/nb-auth"
+      "/nb-silent-auth"
+      "http://localhost:53000"
+      "http://localhost:54000"
+    ];
+    logoutRedirects = [ "/*" ];
   };
   seerr = {
     node = "nix-arr";

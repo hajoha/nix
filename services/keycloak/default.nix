@@ -217,6 +217,32 @@ in
         fi
       }
 
+      # realm groups + a `groups` claim on the client
+      sync_groups() {
+        local id=$1 groups=$2 uuid have g
+        have=$(kc get groups -r ${sso.realm} --fields name | jq -c '[.[].name]')
+        for g in $(jq -r '.[]' <<<"$groups"); do
+          if ! jq -e --arg g "$g" 'index($g)' <<<"$have" >/dev/null; then
+            echo "group $g: creating"
+            kc create groups -r ${sso.realm} -s name="$g"
+          fi
+        done
+        uuid=$(kc get clients -r ${sso.realm} -q "clientId=$id" --fields id --format csv --noquotes)
+        if ! kc get "clients/$uuid/protocol-mappers/models" -r ${sso.realm} |
+            jq -e 'any(.[]; .name == "groups")' >/dev/null; then
+          echo "$id: adding groups claim"
+          jq -n '{
+            name: "groups", protocol: "openid-connect",
+            protocolMapper: "oidc-group-membership-mapper",
+            config: {
+              "claim.name": "groups", "full.path": "false",
+              "id.token.claim": "true", "access.token.claim": "true",
+              "userinfo.token.claim": "true"
+            }
+          }' | kc create "clients/$uuid/protocol-mappers/models" -r ${sso.realm} -f -
+        fi
+      }
+
       ${lib.concatMapStrings (
         c:
         if c.public then
@@ -230,6 +256,23 @@ in
               ${lib.escapeShellArg (builtins.toJSON c.redirectUris)}
           ''
       ) (lib.attrValues oidcClients)}
+
+      # post-logout redirect URIs (Keycloak keeps them as one attribute, "##"-joined)
+      sync_logout() {
+        local id=$1 uris=$2 uuid
+        uuid=$(kc get clients -r ${sso.realm} -q "clientId=$id" --fields id --format csv --noquotes)
+        echo "$id: post-logout redirect URIs"
+        # -s sets only this attribute (a JSON `attributes` map could replace all)
+        kc update "clients/$uuid" -r ${sso.realm} -s "attributes.\"post.logout.redirect.uris\"=$uris"
+      }
+
+      ${lib.concatMapStrings (c: ''
+        sync_logout ${lib.escapeShellArg c.clientId} ${lib.escapeShellArg (lib.concatStringsSep "##" c.logoutRedirectUris)}
+      '') (lib.filter (c: c.logoutRedirectUris != [ ]) (lib.attrValues oidcClients))}
+
+      ${lib.concatMapStrings (c: ''
+        sync_groups ${lib.escapeShellArg c.clientId} ${lib.escapeShellArg (builtins.toJSON c.groups)}
+      '') (lib.filter (c: c.groups != [ ]) (lib.attrValues oidcClients))}
     '';
   };
 

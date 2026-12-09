@@ -228,7 +228,7 @@ spawn-at-startup "signal-desktop"
 spawn-at-startup "thunderbird"
 spawn-at-startup "firefox"
 spawn-at-startup "opencloud"
-spawn-at-startup "tailscale" "systray"
+spawn-at-startup "netbird-ui"
 
 // ─────────────────────────────────────────────────────────────
 // Window rules

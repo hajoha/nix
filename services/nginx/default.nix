@@ -111,7 +111,7 @@ in
     ignoreIP = [
       "127.0.0.1"
       "10.60.0.0/16"
-      "100.64.0.0/10" # Tailscale/Headscale range
+      "100.64.0.0/10" # NetBird range (CGNAT)
     ];
 
     jails = {
@@ -510,15 +510,39 @@ in
           '';
         };
 
-        # --- Headscale ---
-        "${nodes.nix-headscale.fqdn}" = vhost {
-          locations."/" = proxy "http://${nodes.nix-headscale.ip}:8080" ''
-            proxy_buffering off;
-            add_header Strict-Transport-Security "max-age=15552000; includeSubDomains" always;
-          '';
-          locations."/admin/" = proxy "http://${nodes.nix-headscale.ip}:3000/admin/" "";
-          locations."/admin".extraConfig = "return 301 /admin/ ;";
-        };
+        # --- NetBird (layout of upstream's infrastructure_files/nginx.tmpl.conf) ---
+        "${nodes.nix-netbird.fqdn}" =
+          let
+            nb = port: "${nodes.nix-netbird.ip}:${toString port}";
+            # long-lived gRPC streams of every peer
+            grpc = port: {
+              extraConfig = ''
+                client_body_timeout 1d;
+                grpc_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                grpc_set_header X-Real-IP $remote_addr;
+                grpc_pass grpc://${nb port};
+                grpc_read_timeout 1d;
+                grpc_send_timeout 1d;
+                grpc_socket_keepalive on;
+              '';
+            };
+            ws = port: proxy "http://${nb port}" ''
+              proxy_read_timeout 1d;
+              proxy_send_timeout 1d;
+            '';
+          in
+          vhost {
+            extraConfig = ''
+              client_header_timeout 1d;
+            '';
+            locations."/" = proxy "http://${nb 80}" "";
+            locations."/api" = proxy "http://${nb 8011}" "";
+            locations."/management.ManagementService/" = grpc 8011;
+            locations."/ws-proxy/management" = ws 8011;
+            locations."/signalexchange.SignalExchange/" = grpc 8012;
+            locations."/ws-proxy/signal" = ws 8012;
+            locations."/relay" = ws 33080;
+          };
 
         "${nodes.nix-opencloud.fqdn}" = vhost {
           http2 = false;

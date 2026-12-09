@@ -97,7 +97,6 @@
   };
   environment.systemPackages = [
     pkgs.ghostty.terminfo
-    pkgs.trayscale
   ];
 
   services.printing = {
@@ -118,8 +117,7 @@
 
   networking.firewall = {
     checkReversePath = "loose";
-    trustedInterfaces = [ "tailscale0" ];
-    allowedUDPPorts = [ config.services.tailscale.port ];
+    trustedInterfaces = [ config.services.netbird.clients.default.interface ];
   };
   time.timeZone = "Europe/Berlin";
   i18n.defaultLocale = "en_US.UTF-8";
@@ -198,12 +196,17 @@
   };
   console.useXkbConfig = true;
 
-  services.tailscale = {
+  # NetBird (self-hosted on the homelab, login via Keycloak). First time:
+  # `netbird up` (management URL comes from the environment below), or
+  # "Connect" in netbird-ui.
+  services.netbird = {
     enable = true;
     useRoutingFeatures = "client";
-    # Lets hajoha (and so `tailscale systray`, which is not root) connect,
-    # disconnect and switch exit nodes; without it those clicks are refused.
-    extraSetFlags = [ "--operator=hajoha" ];
+    ui.enable = true; # netbird-ui tray, started by niri
+    clients.default.environment = {
+      NB_MANAGEMENT_URL = "https://netbird.hackler.io";
+      NB_ADMIN_URL = "https://netbird.hackler.io";
+    };
   };
 
   # Same `dev-vm` as on the work laptop: `cd ~/git/<repo> && dev-vm claude`.

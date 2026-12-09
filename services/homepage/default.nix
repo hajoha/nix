@@ -56,7 +56,7 @@ let
       )
     ];
 
-    # LAN or VPN (Tailscale/Headscale) only
+    # LAN or VPN (NetBird) only
     VPN = [
       (app "Home Assistant" "homeassistant" "home-assistant.png" "Smart home · lights, heating, automations, voice")
       (app "Music Assistant" "musicassistant" "music-assistant.png" "Music in every room · speakers, spotify, play")
