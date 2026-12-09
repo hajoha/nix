@@ -61,7 +61,11 @@ in
       turnDomain = self.fqdn;
       dnsDomain = "vpn.${domain}";
       singleAccountModeDomain = domain;
-      oidcConfigEndpoint = "${sso.issuer}/.well-known/openid-configuration";
+      # Empty on purpose: with a discovery endpoint management fetches it at
+      # startup and exits if Keycloak is down -- and Keycloak (postgres) waits
+      # for the ZFS unlock after a power loss, which is done over NetBird.
+      # Issuer, JWKS and the PKCE endpoints are set statically below instead.
+      oidcConfigEndpoint = "";
 
       settings = {
         Datadir = "/var/lib/netbird-mgmt/data";
@@ -101,6 +105,8 @@ in
         HttpConfig = {
           Address = "0.0.0.0:${toString mgmtPort}";
           AuthIssuer = sso.issuer;
+          # fetched lazily: if Keycloak is down, retried on the next request
+          AuthKeysLocation = "${sso.issuer}/protocol/openid-connect/certs";
           AuthAudience = clientId;
           AuthUserIDClaim = "sub";
           IdpSignKeyRefreshEnabled = true;

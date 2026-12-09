@@ -28,6 +28,11 @@ in
   ];
 
   settings = {
+    # Devices added by an SSO login must log in again after this (default
+    # 24h). Kept long: after a power loss Keycloak waits for the ZFS unlock,
+    # which is done over NetBird, so an expired device could not get in.
+    peer_login_expiration_enabled = true;
+    peer_login_expiration = 30 * 24 * 3600; # 30 days, in seconds
     jwt_groups_enabled = true;
     jwt_groups_claim_name = "groups";
     # group changes in Keycloak also move the user's existing devices
