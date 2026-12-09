@@ -12,8 +12,11 @@
 #   host       subdomain for relative redirects (default: the node's sub/hostname)
 #   redirects  "/path" -> https://<host>.<domain>/path; anything else verbatim.
 #              Added to the client, never removed (hand-made ones survive).
+#   public     true -> public client with PKCE (S256), no secret: for apps
+#              that keep their OIDC settings in their own UI/database, so a
+#              sops secret could not reach them anyway. No oidc.enc.yaml key.
 #
-# Public clients (Home Assistant, OpenCloud web) have no secret and are not here.
+# Home Assistant and OpenCloud web are public clients too, still hand-made.
 {
   grafana-oauth = {
     node = "nix-grafana";
@@ -70,6 +73,17 @@
     node = "nix-arr";
     host = "requests";
     redirects = [ ];
+  };
+  # OIDC settings live in Grimmory's admin UI (no env vars): Client ID
+  # "grimmory", Issuer https://sso.<domain>/realms/<realm>, no secret.
+  grimmory = {
+    node = "nix-arr";
+    host = "books";
+    public = true;
+    redirects = [
+      "/oauth2-callback"
+      "/login"
+    ];
   };
   aurral = {
     node = "nix-arr";

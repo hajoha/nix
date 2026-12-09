@@ -21,6 +21,7 @@ let
   inherit (config.homelab) nodes sso oidcClients;
   kcadm = "${config.services.keycloak.package}/bin/kcadm.sh";
   oidcSecret = id: "oidc/${id}";
+  confidentialClients = lib.filterAttrs (_: c: !c.public) oidcClients;
 in
 {
 
@@ -52,7 +53,7 @@ in
       key = id;
       restartUnits = [ "keycloak-oidc-sync.service" ];
     }
-  ) oidcClients;
+  ) confidentialClients;
 
   homelab.sopsEnv.keycloak-env = {
     sopsFile = ./secrets.enc.yaml;
@@ -194,11 +195,41 @@ in
         fi
       }
 
-      ${lib.concatMapStrings (c: ''
-        sync_client ${lib.escapeShellArg c.clientId} \
-          ${config.sops.secrets.${oidcSecret c.clientId}.path} \
-          ${lib.escapeShellArg (builtins.toJSON c.redirectUris)}
-      '') (lib.attrValues oidcClients)}
+      # public clients (PKCE, no secret): create or make public, add redirects
+      sync_public() {
+        local id=$1 redirects=$2 uuid current
+        uuid=$(kc get clients -r ${sso.realm} -q "clientId=$id" --fields id --format csv --noquotes)
+        if [ -z "$uuid" ]; then
+          echo "$id: creating (public, PKCE)"
+          jq -n --arg id "$id" --argjson r "$redirects" '{
+            clientId: $id, enabled: true, protocol: "openid-connect",
+            publicClient: true, standardFlowEnabled: true,
+            redirectUris: $r, webOrigins: ["+"],
+            attributes: { "pkce.code.challenge.method": "S256" }
+          }' | kc create clients -r ${sso.realm} -f -
+        else
+          echo "$id: public + PKCE + redirect URIs"
+          current=$(kc get "clients/$uuid" -r ${sso.realm} --fields redirectUris | jq -c '.redirectUris // []')
+          jq -n --argjson a "$current" --argjson b "$redirects" '{
+            publicClient: true, redirectUris: ($a + $b | unique),
+            attributes: { "pkce.code.challenge.method": "S256" }
+          }' | kc update "clients/$uuid" -r ${sso.realm} -f -
+        fi
+      }
+
+      ${lib.concatMapStrings (
+        c:
+        if c.public then
+          ''
+            sync_public ${lib.escapeShellArg c.clientId} ${lib.escapeShellArg (builtins.toJSON c.redirectUris)}
+          ''
+        else
+          ''
+            sync_client ${lib.escapeShellArg c.clientId} \
+              ${config.sops.secrets.${oidcSecret c.clientId}.path} \
+              ${lib.escapeShellArg (builtins.toJSON c.redirectUris)}
+          ''
+      ) (lib.attrValues oidcClients)}
     '';
   };
 

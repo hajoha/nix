@@ -508,6 +508,11 @@ in
           TZ = "Etc/UTC";
           DATABASE_URL = "jdbc:mariadb://grimmory-mariadb:3306/grimmory";
           DATABASE_USERNAME = "grimmory"; # was DB_USER
+          # sso.<domain> resolves to nix-nginx (10.60.1.17) at home; Grimmory's
+          # SSRF filter refuses private addresses for the OIDC provider unless
+          # this is set. OIDC itself is set up in Grimmory's admin UI (public
+          # client "grimmory", inventory/oidc.nix).
+          OIDC_ALLOW_UNSAFE_HOSTS = "true";
         };
         environmentFiles = [
           config.sops.templates."grimmory.env".path

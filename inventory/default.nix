@@ -102,6 +102,7 @@ let
     {
       inherit clientId;
       inherit (c) node;
+      public = c.public or false;
       service = nodes.${c.node}.service;
       redirectUris = map (
         r: if lib.hasPrefix "/" r then "https://${host}.${baseDomain}${r}" else r

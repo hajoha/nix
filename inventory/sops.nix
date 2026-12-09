@@ -80,7 +80,7 @@ let
         rule "${dir}/postgres\\.enc\\.yaml$" (ageOf "nix-postgres" ++ readers)
       )
       # OIDC client secrets: Keycloak sets them, the service uses them
-      ++ lib.optional (lib.any (c: c.node == name) (lib.attrValues oidcClients)) (
+      ++ lib.optional (lib.any (c: c.node == name && !c.public) (lib.attrValues oidcClients)) (
         rule "${dir}/oidc\\.enc\\.yaml$" (ageOf "nix-keycloak" ++ readers)
       )
       ++ [ (rule "${dir}/.*\\.enc\\.yaml$" readers) ]

@@ -50,7 +50,7 @@ fi
 
 echo
 echo "== OIDC client secrets (services/<svc>/oidc.enc.yaml, key = client ID)"
-jq -r 'to_entries[] | "\(.value.service) \(.key)"' "$OIDC_CLIENTS" | while read -r svc id; do
+jq -r 'to_entries[] | select(.value.public | not) | "\(.value.service) \(.key)"' "$OIDC_CLIENTS" | while read -r svc id; do
   file=services/$svc/oidc.enc.yaml
   val=$(rand_alnum 48)
   if [ -f "$file" ]; then
