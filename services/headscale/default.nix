@@ -25,9 +25,6 @@ in
     "headplane/serverCookieSecret" = {
       owner = "headscale";
     };
-    "headplane/integrationAgentPreAuthkeyPath" = {
-      owner = "headscale";
-    };
     "headplane/oidcHeadscaleApiKey" = {
       owner = "headscale";
     };
