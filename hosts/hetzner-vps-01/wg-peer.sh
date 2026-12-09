@@ -37,10 +37,11 @@ Needs your age key for sops.
 
   $me list
   $me add <name> [ip]      new keys into sops, entry in wireguard-peers.json
+  $me remove <name>...     delete keys from sops and the entry ("all": every peer)
   $me conf <name> [file]   client config to stdout, or to a file (mode 600)
   $me qr <name>            the same config as a QR code
 
-After add: commit and deploy hetzner-vps-01.
+After add / remove: commit and deploy hetzner-vps-01.
 EOF
   exit 1
 }
@@ -90,9 +91,32 @@ add() {
   echo "added $name ($ip). Commit and deploy hetzner-vps-01, then: $me conf $name   or   $me qr $name"
 }
 
+remove() {
+  local name=$1 p file
+  p=$(jq -e --arg n "$name" '.[] | select(.name == $n)' "$peers") || die "no peer '$name', see: $me list"
+  file=$(jq -r --arg d "$keys" '.sopsFile // $d' <<<"$p")
+  # keys first: if that fails the entry stays, so remove can be rerun
+  sops unset "$host/$file" "[\"$name\"]" || die "cannot remove $name's keys from $host/$file"
+  jq --arg n "$name" 'map(select(.name != $n))' "$peers" >"$peers.tmp"
+  mv "$peers.tmp" "$peers"
+  echo "removed $name"
+}
+
 case ${1:-} in
 list) jq -r '.[] | "\(.ip)\t\(.name)"' "$peers" ;;
 add) [ $# -ge 2 ] && [ $# -le 3 ] || usage; add "$2" "${3:-}" ;;
+remove)
+  [ $# -ge 2 ] || usage
+  shift
+  if [ "$*" = all ]; then
+    mapfile -t names < <(jq -r '.[].name' "$peers")
+    [ ${#names[@]} -gt 0 ] || die "no peers"
+  else
+    names=("$@")
+  fi
+  for n in "${names[@]}"; do remove "$n"; done
+  echo "Commit and deploy hetzner-vps-01; the removed keys stop working then."
+  ;;
 conf)
   [ $# -ge 2 ] && [ $# -le 3 ] || usage
   c=$(conf "$2") || exit 1

@@ -57,7 +57,8 @@ let
   adminUser = "hajoha";
 
   wgPeers = lib.importJSON ./wireguard-peers.json;
-  homeRouter = (lib.findFirst (p: p.name == "home-openwrt") null wgPeers).ip;
+  # null while home-openwrt is not a WireGuard peer: no tunnel home
+  homeRouter = (lib.findFirst (p: p.name == "home-openwrt") { ip = null; } wgPeers).ip;
 
   secret = name: config.sops.placeholder."ntfy/${name}";
 
@@ -325,9 +326,11 @@ in
 
       endpoints = [
         (https "notify" "ntfy" "https://${fqdn}/v1/health" [ "[BODY].healthy == true" ])
-        # the homelab as seen from outside: the WireGuard tunnel, and the
-        # monitoring stack behind it (if these fail, Grafana's alerts from
-        # inside cannot arrive either)
+      ]
+      # the homelab as seen from outside: the WireGuard tunnel, and the
+      # monitoring stack behind it (if these fail, Grafana's alerts from
+      # inside cannot arrive either)
+      ++ lib.optionals (homeRouter != null) [
         (connected "home" "home-openwrt (WireGuard)" "icmp://${homeRouter}")
         (connected "home" "nix-loki" "tcp://${nodes.nix-loki.ip}:${toString nodes.nix-loki.port}")
         (connected "home" "nix-thanos" "tcp://${nodes.nix-thanos.ip}:19291")

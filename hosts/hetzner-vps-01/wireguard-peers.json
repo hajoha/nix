@@ -1,22 +1,7 @@
 [
   {
-    "name": "cudy-lt300",
-    "ip": "10.60.71.2",
-    "publicKey": "BY0Ov8tsek5FSamg4dNx6FZXJl08a6FW25+iCEFLFx4=",
-    "sopsFile": "secrets.enc.yaml"
-  },
-  {
     "name": "home-openwrt",
-    "ip": "10.60.71.3",
-    "publicKey": "h3zrwFdmXJ5D7+oKuuvFw0H+mCaFW09ixl8wwHVeCgY=",
-    "routes": [
-      "10.60.1.27/32",
-      "10.60.1.28/32"
-    ]
-  },
-  {
-    "name": "t14-arbeit",
-    "ip": "10.60.71.4",
-    "publicKey": "SzS4QbRFqmuZ+9EU01jHgFXZUdRyXohls8UE5pqiyAs="
+    "ip": "10.60.71.2",
+    "publicKey": "W76yLg1ZR4t6zY7VLROvXQEg5j89/sAZsSM+hRaVQxo="
   }
 ]
