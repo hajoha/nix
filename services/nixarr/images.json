@@ -1,0 +1,27 @@
+{
+  "aurral": {
+    "image": "ghcr.io/lklynet/aurral",
+    "tag": "2.13.0",
+    "digest": "sha256:75dd06805e3daefd49eb4f91d19f4110f0ef6eb1d2b13e48ae36120d113b48f0"
+  },
+  "grimmory": {
+    "image": "ghcr.io/grimmory-tools/grimmory",
+    "tag": "v3.5.1",
+    "digest": "sha256:678d8e8af92f3587d4cfae28ffbe44854105ea56fed6b9590fc56b454f512585"
+  },
+  "grimmory-mariadb": {
+    "image": "lscr.io/linuxserver/mariadb",
+    "tag": "latest",
+    "digest": "sha256:08fcb764d2d2dd85d72d6a0d7f6e9dea6587333350f7e9b6234d20de99a4a105"
+  },
+  "profilarr": {
+    "image": "ghcr.io/dictionarry-hub/profilarr",
+    "tag": "latest",
+    "digest": "sha256:352e42dec74ecfd68d13bb198fbc6d9346e3a8c55003026e1814e59319a2176d"
+  },
+  "profilarr-parser": {
+    "image": "ghcr.io/dictionarry-hub/profilarr-parser",
+    "tag": "latest",
+    "digest": "sha256:234084df7037e76b98c66f5ab220dc0d10ef8f34145ded57b9af257f057bdda6"
+  }
+}

@@ -165,6 +165,26 @@
           meta.description = "Regenerate .sops.yaml from the inventory";
         };
 
+        # Pin every images.json entry to its tag's current digest; see the
+        # header of flake/update-images.sh. `-- --bump` also moves version tags.
+        update-images = {
+          type = "app";
+          program = lib.getExe (
+            pkgs.writeShellApplication {
+              name = "update-images";
+              runtimeInputs = with pkgs; [
+                curl
+                jq
+                git
+                gnused
+                coreutils
+              ];
+              text = builtins.readFile ./flake/update-images.sh;
+            }
+          );
+          meta.description = "Pin OCI container images to their current digests";
+        };
+
         # Re-encrypt every sops file to the current .sops.yaml recipients AND a
         # fresh data key. updatekeys alone keeps the old data key, so old
         # ciphertexts in git history (e.g. to classic X25519 keys) would still
