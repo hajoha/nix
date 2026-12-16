@@ -26,7 +26,6 @@
   };
 
   gtk.gtk4.theme = config.gtk.theme;
-  programs.yazi.shellWrapperName = "yy";
   programs.firefox.configPath = ".mozilla/firefox";
   home.packages = with pkgs; [
     signal-desktop
@@ -34,6 +33,7 @@
     ansible # ansible-playbook, ansible-galaxy, ...
     remmina # RDP/VNC/SPICE client
     openssl
+    file-roller # archive GUI ("Archive Manager"): zip, 7z, tar…; Nautilus: Open With
   ];
 
 }

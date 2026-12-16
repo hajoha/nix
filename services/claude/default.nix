@@ -4,9 +4,10 @@
 #   "channel"  ONE interactive Claude Code session in tmux, fed by the
 #              claude-channel-matrix MCP channel (./matrix-channel). Bound to
 #              ONE room (`channelRoom`). Claude answers with its reply tool and
-#              asks for permission in the room: answer `yes abcde` / `no abcde`.
-#              Permission mode acceptEdits: edits in the workspace just run,
-#              shell & co. ask. The session survives restarts via --continue.
+#              Permission mode bypassPermissions: nothing waits for a choice
+#              in the terminal; Claude is told to ask in the chat before
+#              irreversible outside effects (mails, deleting, payments).
+#              The session survives restarts via --continue.
 #              Claude Code shows a "development channels" warning on EVERY start;
 #              ./channel-accept.sh answers it (and the first-start trust/MCP
 #              dialogs) so the bot comes back after a deploy by itself.
@@ -150,10 +151,6 @@ let
   mcpJson = pkgs.writeText "mcp.json" (
     builtins.toJSON { mcpServers.matrix.command = "${channelServer}"; }
   );
-  # project settings: use the matrix server from .mcp.json without asking
-  projectSettings = pkgs.writeText "settings.local.json" (
-    builtins.toJSON { enabledMcpjsonServers = [ "matrix" ]; }
-  );
 
   channelPrompt = ''
     You are reached over Matrix through the `matrix` channel, usually from a
@@ -163,6 +160,11 @@ let
     Nobody watches the terminal: never wait for input there. To ask the user
     something, send it with the reply tool (numbered options are fine) and
     wait for their next message.
+    You run without permission prompts. Still ask in the chat and wait for an
+    explicit ok before anything with outside effects that can't be undone:
+    sending mails or messages to others, deleting data you did not create,
+    payments, public posts. Reading, working in your workspace and managing
+    your own user services need no ok.
     ${environmentPrompt}
   '';
 
@@ -180,7 +182,7 @@ let
     fi
     run() {
       ${claude} --dangerously-load-development-channels server:matrix \
-        --permission-mode acceptEdits \
+        --permission-mode bypassPermissions \
         --disallowedTools AskUserQuestion \
         --append-system-prompt ${lib.escapeShellArg channelPrompt} "$@"
     }
@@ -216,10 +218,20 @@ let
     }
     install -d -m 700 ${channelState} ${workdir} ${workdir}/.claude
     install -m 644 ${mcpJson} ${workdir}/.mcp.json
-    install -m 644 ${projectSettings} ${workdir}/.claude/settings.local.json
+    # use the matrix server from .mcp.json without asking; merged, so rules
+    # saved via "Yes, and don't ask again" in this file survive restarts
+    s=${workdir}/.claude/settings.local.json
+    [ -s "$s" ] || echo '{}' > "$s"
+    jq '.enabledMcpjsonServers = ((.enabledMcpjsonServers // []) + ["matrix"] | unique)' \
+      "$s" > "$s.tmp" && mv "$s.tmp" "$s"
     jq -n --arg a "$MATRIX_ALLOWED" \
       '{policy: "allowlist", allowFrom: ($a | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != "")))}' \
       > ${channelState}/access.json
+    # bypassPermissions: skip its one-time warning dialog (documented setting)
+    u=${home}/.claude/settings.json
+    install -d -m 700 ${home}/.claude
+    [ -s "$u" ] || echo '{}' > "$u"
+    jq '.skipDangerousModePermissionPrompt = true' "$u" > "$u.tmp" && mv "$u.tmp" "$u"
     # skip first-run onboarding and the trust dialog for the workspace
     # (undocumented keys; ./channel-accept.sh answers the dialog otherwise)
     f=${home}/.claude.json

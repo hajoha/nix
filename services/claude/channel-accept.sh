@@ -7,6 +7,9 @@
 #                                       (default is "No, exit"!)
 #   "New MCP server found ...: matrix" -> "Use this MCP server"
 #                                       (default is "Continue without")
+#   bypassPermissions warning          -> "Yes, I accept" (normally pre-accepted
+#                                       via skipDangerousModePermissionPrompt;
+#                                       wording not verified, fallback only)
 # Anything else is left alone; attach with `claude-attach` to look.
 # Never fails the unit: a stuck dialog is logged, not fatal.
 #
@@ -51,6 +54,8 @@ for _ in $(seq 1 120); do
       choose "Yes, I trust this folder" || break ;;
     *"New MCP server found in this project: matrix"*)
       choose "Use this MCP server" || break ;;
+    *"Bypass Permissions mode"*)
+      choose "Yes, I accept" || break ;;
     *"shift+tab to cycle"*)
       echo "channel-accept: session is up"
       exit 0 ;;

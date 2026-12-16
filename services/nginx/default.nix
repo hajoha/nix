@@ -446,6 +446,13 @@ in
           locations."/" = proxy nodes.nix-paperless.addr "";
         };
 
+        # Whatever Claude serves on nix-claude:8765 (its own web apps), over
+        # HTTPS so PWAs/service workers work. LAN/VPN only: no auth in front.
+        "${nodes.nix-claude.fqdn}" = vhost {
+          lan = true;
+          locations."/" = proxy "http://${nodes.nix-claude.ip}:8765" "";
+        };
+
         "${nodes.nix-homebox.fqdn}" = vhost {
           lan = true;
           extraConfig = ''

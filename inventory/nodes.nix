@@ -330,7 +330,7 @@
   # may only reach the public internet and nix-matrix, nothing else on the LAN.
   nix-claude = {
     ip = "10.60.1.45";
-    hostname = "claude"; # no vhost
+    hostname = "claude"; # claude.<domain>: LAN/VPN-only vhost for port 8765
     port = 8080; # bridge health endpoint, for the monitoring probe
     tcp = [
       8080
