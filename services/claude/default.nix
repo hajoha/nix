@@ -1,0 +1,439 @@
+# Claude Code you chat with over Matrix, as @claude:hackler.io on nix-matrix.
+# Two front ends, pick one with `mode` below (they share the bot account):
+#
+#   "channel"  ONE interactive Claude Code session in tmux, fed by the
+#              claude-channel-matrix MCP channel (./matrix-channel). Bound to
+#              ONE room (`channelRoom`). Claude answers with its reply tool and
+#              asks for permission in the room: answer `yes abcde` / `no abcde`.
+#              Permission mode acceptEdits: edits in the workspace just run,
+#              shell & co. ask. The session survives restarts via --continue.
+#              Claude Code shows a "development channels" warning on EVERY start;
+#              ./channel-accept.sh answers it (and the first-start trust/MCP
+#              dialogs) so the bot comes back after a deploy by itself.
+#              Look at / type into the session: `claude-attach` (detach: C-b d).
+#              From the room: `!` commands go to the terminal, not to Claude
+#              (!help, !esc = interrupt, !restart, !screen, !key …, !compact,
+#              !clear, !model sonnet …); see matrix-channel/homelab.patch.
+#   "bridge"   ./bridge.py: every message from an allowed user -> `claude -p`,
+#              one resumed session per room, any number of rooms, no prompts
+#              (--dangerously-skip-permissions). In the chat: !new, !stop, !help.
+#
+# Either way rooms must be unencrypted (no E2EE support), and Claude runs as
+# the unprivileged user `claude`: it can do what that user can inside this
+# container (its home, the workspace, outbound network to the public internet
+# and nix-matrix only, see the firewall below). No sudo, and no packages
+# beyond `tools`: /nix/store is the host's and read-only.
+#
+#   /var/lib/claude             home: ~/.claude (sessions), ~/.claude.json
+#   /var/lib/claude/workspace   Claude's working directory (bridge: inbox/ =
+#                               files sent; channel: .mcp.json written on start)
+#   /var/lib/claude/bridge      bridge: sessions.json (room -> session), sync.json
+#   /var/lib/claude/channel     channel: access.json (written on start, static)
+#
+# Secrets (secrets.enc.yaml):
+#   matrix-token    access token of @claude:hackler.io; in #admins:hackler.io
+#                   (services/matrix): `!admin users create claude` (prints
+#                   a password), then `!admin users issue-token claude <pw>`
+#   matrix-allowed  "@you:hackler.io,…"  who may talk to it / invite it
+#   vars.claude.CLAUDE_CODE_OAUTH_TOKEN   from `claude setup-token` (uses your
+#                   Claude subscription). For an API key instead, change the
+#                   var below to ANTHROPIC_API_KEY.
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  inherit (config.homelab) nodes domain;
+  self = nodes.nix-claude;
+  matrix = nodes.nix-matrix;
+
+  # "channel" or "bridge", see above
+  mode = "channel";
+  # channel mode: the room's internal ID (Element: Room settings → Advanced),
+  # e.g. "!AbCdEf:hackler.io". Invite @claude:hackler.io there.
+  channelRoom = "!tziIMREu5YPwZLnWsA1P8vGCdHLBENuton1abVUT6ek";
+
+  home = "/var/lib/claude";
+  workdir = "${home}/workspace";
+  botId = "@claude:${domain}";
+  claude = lib.getExe pkgs.claude-code;
+  unit = if mode == "channel" then "claude-channel" else "claude-matrix";
+  envFile = config.sops.templates."claude.env".path;
+
+  # What Claude's Bash tool finds on PATH
+  tools = with pkgs; [
+    bashInteractive
+    coreutils
+    findutils
+    diffutils
+    gnugrep
+    gnused
+    gawk
+    gnutar
+    gzip
+    unzip
+    file
+    which
+    procps
+    git
+    openssh
+    ripgrep
+    fd
+    jq
+    curl
+    wget
+    python3
+    nodejs
+    config.systemd.package # systemctl --user / journalctl --user (lingering below)
+  ];
+
+  environmentPrompt = ''
+    You run in an isolated NixOS container (homelab, nix-claude) as the
+    unprivileged user `claude`, without sudo. Your working directory is
+    ${workdir}; keep files there. You cannot install packages (/nix/store is
+    read-only, no nix-daemon); use what is on PATH. Only the public internet
+    is reachable, not the LAN.
+    For anything that must keep running (servers, loops), don't leave
+    background processes: they die with this session. Write a user unit to
+    ~/.config/systemd/user/<name>.service (WorkingDirectory=${workdir},
+    Restart=always, WantedBy=default.target), then
+    `systemctl --user daemon-reload && systemctl --user enable --now <name>`.
+    These survive restarts and reboots (lingering is on). Logs:
+    `journalctl --user -u <name>`.
+  '';
+
+  common = {
+    HOME = home;
+    # the Nix store copy can't update itself
+    DISABLE_AUTOUPDATER = "1";
+  };
+
+  hardening = {
+    User = "claude";
+    Group = "claude";
+    WorkingDirectory = home;
+    Restart = "always";
+    RestartSec = 15;
+    NoNewPrivileges = true;
+    PrivateTmp = true;
+    ProtectSystem = "strict";
+    ReadWritePaths = [ home ];
+  };
+
+  # ── bridge ──────────────────────────────────────────────────────────────
+  python = pkgs.python3.withPackages (p: [ p.markdown ]);
+
+  # ── channel ─────────────────────────────────────────────────────────────
+  channelPkg = pkgs.callPackage ./matrix-channel/package.nix { };
+  channelState = "${home}/channel";
+  tmuxSock = "/run/claude-tmux/sock";
+  tmux = "${lib.getExe pkgs.tmux} -S ${tmuxSock}";
+
+  # The MCP server Claude Code starts (from .mcp.json). Its settings come from
+  # here, not from Claude's environment; the token from the sops env file.
+  channelServer = pkgs.writeShellScript "claude-channel-matrix-run" ''
+    MATRIX_ACCESS_TOKEN=$(${lib.getExe pkgs.gnused} -n 's/^MATRIX_TOKEN=//p' ${envFile})
+    export MATRIX_ACCESS_TOKEN
+    export MATRIX_HOMESERVER_URL=${matrix.addr}
+    export MATRIX_ROOM_ID='${toString channelRoom}'
+    export MATRIX_USER_ID='${botId}'
+    export MATRIX_STATE_DIR=${channelState}
+    export MATRIX_ACCESS_MODE=static # access.json read once: Claude can't widen it
+    # "!" commands (homelab.patch) type into this tmux session
+    export MATRIX_TMUX_BIN=${lib.getExe pkgs.tmux}
+    export MATRIX_TMUX_SOCKET=${tmuxSock}
+    export MATRIX_TMUX_SESSION=claude
+    exec ${lib.getExe channelPkg}
+  '';
+  mcpJson = pkgs.writeText "mcp.json" (
+    builtins.toJSON { mcpServers.matrix.command = "${channelServer}"; }
+  );
+  # project settings: use the matrix server from .mcp.json without asking
+  projectSettings = pkgs.writeText "settings.local.json" (
+    builtins.toJSON { enabledMcpjsonServers = [ "matrix" ]; }
+  );
+
+  channelPrompt = ''
+    You are reached over Matrix through the `matrix` channel, usually from a
+    phone. The user only sees what you send with the reply tool; reply to
+    every message that way. Replies are rendered as Markdown; keep them short
+    and skimmable. Send a new reply (not an edit) when a long task is done.
+    Nobody watches the terminal: never wait for input there. To ask the user
+    something, send it with the reply tool (numbered options are fine) and
+    wait for their next message.
+    ${environmentPrompt}
+  '';
+
+  # Runs inside tmux. Resumes the last conversation in the workspace, if any.
+  channelSession = pkgs.writeShellScript "claude-channel-session" ''
+    # the channel is registered in the workspace's .mcp.json, and --continue
+    # and the trust entry are per directory too (tmux starts in $HOME)
+    cd ${workdir} || exit 1
+    unset MATRIX_TOKEN MATRIX_ALLOWED
+    export XDG_RUNTIME_DIR=/run/user/$(id -u)
+    export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+    cont=
+    if ls ${home}/.claude/projects/${lib.replaceStrings [ "/" ] [ "-" ] workdir}/*.jsonl >/dev/null 2>&1; then
+      cont=--continue
+    fi
+    run() {
+      ${claude} --dangerously-load-development-channels server:matrix \
+        --permission-mode acceptEdits \
+        --disallowedTools AskUserQuestion \
+        --append-system-prompt ${lib.escapeShellArg channelPrompt} "$@"
+    }
+    started=$(date +%s)
+    if [ -n "$cont" ]; then
+      run --continue
+      rc=$?
+      # "No conversation found to continue" (e.g. only `claude -p` sessions
+      # from the bridge): quits right away -> start a fresh session instead
+      if [ "$rc" -ne 0 ] && [ $(($(date +%s) - started)) -lt 60 ]; then
+        echo "nothing to continue (exit $rc), starting a new session"
+        cont=
+      fi
+    fi
+    if [ -z "$cont" ]; then
+      run
+      rc=$?
+    fi
+    # keep Claude's last output on screen for channel-accept / the journal
+    echo
+    echo "claude exited with code $rc (flags: $cont)"
+    sleep 5
+    exit $rc
+  '';
+
+  channelPrepare = pkgs.writeShellScript "claude-channel-prepare" ''
+    set -eu
+    PATH=${
+      lib.makeBinPath [
+        pkgs.coreutils
+        pkgs.jq
+      ]
+    }
+    install -d -m 700 ${channelState} ${workdir} ${workdir}/.claude
+    install -m 644 ${mcpJson} ${workdir}/.mcp.json
+    install -m 644 ${projectSettings} ${workdir}/.claude/settings.local.json
+    jq -n --arg a "$MATRIX_ALLOWED" \
+      '{policy: "allowlist", allowFrom: ($a | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != "")))}' \
+      > ${channelState}/access.json
+    # skip first-run onboarding and the trust dialog for the workspace
+    # (undocumented keys; ./channel-accept.sh answers the dialog otherwise)
+    f=${home}/.claude.json
+    [ -s "$f" ] || echo '{}' > "$f"
+    jq --arg w ${workdir} '.hasCompletedOnboarding = true | .projects[$w].hasTrustDialogAccepted = true' \
+      "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+  '';
+
+  channelAccept = pkgs.writeShellApplication {
+    name = "claude-channel-accept";
+    runtimeInputs = [
+      pkgs.tmux
+      pkgs.gnugrep
+      pkgs.gnused
+      pkgs.coreutils
+    ];
+    text = builtins.readFile ./channel-accept.sh;
+  };
+
+  channelHealth = pkgs.writeText "claude-channel-health.py" ''
+    import subprocess
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            ok = subprocess.run(["${lib.getExe pkgs.tmux}", "-S", "${tmuxSock}",
+                                 "has-session", "-t", "claude"]).returncode == 0
+            body = b"ok\n" if ok else b"no session\n"
+            self.send_response(200 if ok else 503)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    ThreadingHTTPServer(("0.0.0.0", ${toString self.port}), H).serve_forever()
+  '';
+
+  attach = pkgs.writeShellScriptBin "claude-attach" ''
+    exec ${pkgs.util-linux}/bin/runuser -u claude -- ${tmux} attach -t claude
+  '';
+in
+{
+  assertions = [
+    {
+      assertion = mode == "bridge" || mode == "channel";
+      message = "services/claude: mode must be \"bridge\" or \"channel\"";
+    }
+    {
+      assertion = mode != "channel" || channelRoom != null;
+      message = "services/claude: channel mode needs `channelRoom` (the room's internal ID)";
+    }
+  ];
+
+  nixpkgs.config.allowUnfreePredicate = pkg: lib.getName pkg == "claude-code";
+
+  users.users.claude = {
+    isSystemUser = true;
+    group = "claude";
+    inherit home;
+    shell = pkgs.bashInteractive;
+    # own systemd user manager from boot on: Claude runs its long-lived jobs
+    # as user units (~/.config/systemd/user), no sudo needed
+    linger = true;
+  };
+  users.groups.claude = { };
+
+  sops.defaultSopsFile = ./secrets.enc.yaml;
+  sops.secrets = {
+    matrix-token.restartUnits = [ "${unit}.service" ];
+    matrix-allowed.restartUnits = [ "${unit}.service" ];
+  };
+
+  homelab.sopsEnv.claude = {
+    sopsFile = ./secrets.enc.yaml;
+    vars = [ "CLAUDE_CODE_OAUTH_TOKEN" ];
+    extra = {
+      MATRIX_TOKEN = config.sops.placeholder.matrix-token;
+      MATRIX_ALLOWED = config.sops.placeholder.matrix-allowed;
+    };
+    owner = "claude";
+    restartUnits = [ "${unit}.service" ];
+  };
+
+  systemd.services = lib.mkMerge [
+    (lib.mkIf (mode == "bridge") {
+      claude-matrix = {
+        description = "Matrix chat bridge to Claude Code";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        path = tools;
+        environment = common // {
+          # straight to the container, not via nix-nginx (the firewall below
+          # allows exactly this)
+          MATRIX_HOMESERVER = matrix.addr;
+          CLAUDE_BIN = claude;
+          CLAUDE_WORKDIR = workdir;
+          CLAUDE_APPEND_PROMPT = ''
+            You are being chatted with over Matrix, often from a phone. Replies
+            are rendered as Markdown; keep them short and skimmable, ask before
+            long-running work. Files the user sends are saved under
+            ${workdir}/inbox and referenced by path in the message.
+            ${environmentPrompt}
+          '';
+          CLAUDE_TIMEOUT = toString (30 * 60);
+          BRIDGE_STATE = "${home}/bridge";
+          HEALTH_PORT = toString self.port;
+        };
+        serviceConfig = hardening // {
+          ExecStart = "${pkgs.writeShellScript "claude-matrix-bridge" ''
+            export XDG_RUNTIME_DIR=/run/user/$(id -u)
+            export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+            exec ${python}/bin/python3 ${./bridge.py}
+          ''}";
+          EnvironmentFile = envFile;
+          StateDirectory = [
+            "claude"
+            "claude/bridge"
+          ];
+          StateDirectoryMode = "0700";
+          KillMode = "mixed"; # SIGTERM the bridge, then clean up running claude calls
+        };
+      };
+    })
+
+    (lib.mkIf (mode == "channel") {
+      claude-channel = {
+        description = "Claude Code session with the Matrix channel (tmux)";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        path = tools ++ [ pkgs.tmux ];
+        # tmux hands this environment to the session
+        environment = common // {
+          TERM = "xterm-256color";
+        };
+        serviceConfig = hardening // {
+          Type = "forking";
+          EnvironmentFile = envFile;
+          StateDirectory = "claude";
+          StateDirectoryMode = "0700";
+          RuntimeDirectory = "claude-tmux";
+          RuntimeDirectoryMode = "0700";
+          ExecStartPre = "${channelPrepare}";
+          # Claude exits -> session ends -> tmux server exits -> restart
+          ExecStart = "${tmux} new-session -d -s claude -x 200 -y 50 ${channelSession}";
+          # in the background: answering the dialogs can take a while and
+          # must not hold up the container's boot (deploys wait for it)
+          ExecStartPost = "${pkgs.writeShellScript "claude-channel-accept-bg" ''
+            ${lib.getExe channelAccept} ${tmuxSock} claude &
+          ''}";
+          ExecStop = "-${tmux} kill-server"; # nothing left to stop is fine
+          TimeoutStartSec = 180;
+        };
+      };
+
+      claude-channel-health = {
+        description = "Health endpoint for the Claude channel session";
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig = {
+          ExecStart = "${lib.getExe pkgs.python3} ${channelHealth}";
+          User = "claude";
+          Group = "claude";
+          Restart = "always";
+          RestartSec = 15;
+        };
+      };
+    })
+  ];
+
+  # Public internet only: no new outbound connections to private, CGNAT
+  # (NetBird) or link-local ranges, for every user in the container, except
+  # the homeserver's API port. Replies (monitoring probe on the health port)
+  # still go out. DNS is public (inventory `dns`), adguard is unreachable on
+  # purpose.
+  networking.firewall.extraCommands =
+    let
+      blocked4 = [
+        "10.0.0.0/8"
+        "172.16.0.0/12"
+        "192.168.0.0/16"
+        "100.64.0.0/10"
+        "169.254.0.0/16"
+      ];
+      blocked6 = [ "fc00::/7" ];
+      chain = ipt: allow: blocked: ''
+        ${ipt} -N claude-egress 2>/dev/null || ${ipt} -F claude-egress
+        ${ipt} -D OUTPUT -j claude-egress 2>/dev/null || true
+        ${ipt} -I OUTPUT -j claude-egress
+        ${ipt} -A claude-egress -o lo -j RETURN
+        ${ipt} -A claude-egress -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+        ${allow}
+        ${lib.concatMapStrings (net: ''
+          ${ipt} -A claude-egress -d ${net} -j REJECT
+        '') blocked}
+      '';
+    in
+    chain "iptables"
+      "iptables -A claude-egress -p tcp -d ${matrix.ip} --dport ${toString matrix.port} -j RETURN"
+      blocked4
+    + lib.optionalString config.networking.enableIPv6 (chain "ip6tables" "" blocked6);
+
+  networking.firewall.extraStopCommands = ''
+    iptables -D OUTPUT -j claude-egress 2>/dev/null || true
+    ip6tables -D OUTPUT -j claude-egress 2>/dev/null || true
+  '';
+
+  environment.systemPackages = [
+    pkgs.claude-code # e.g. `runuser -u claude -- claude` in /var/lib/claude/workspace
+  ]
+  ++ lib.optional (mode == "channel") attach;
+
+  # Firewall ports come from the inventory (tcp/udp in nodes.nix)
+  system.stateVersion = "25.11";
+}

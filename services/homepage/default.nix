@@ -49,6 +49,7 @@ let
       (app "Immich" "photo" "immich.png" "Photos & videos · gallery, backup, albums, pictures")
       (app "OpenCloud" "opencloud" "open-cloud.png" "Files, sync & office documents · drive, share, upload")
       (app "Vikunja" "todo" "vikunja.png" "Tasks, ideas & projects · todo, kanban, reminders")
+      (app "TREK" "trek" "mdi-airplane" "Trip planning · travel, itinerary, map, packing list")
       (app "HedgeDoc" "hedgedoc" "hedgedoc.png" "Collaborative markdown notes · pad, write, share")
       (app "CommaFeed" "rss" "commafeed.png" "RSS feed reader · news, blogs, subscribe")
       (app "Account" "${nodes.nix-keycloak.url}/realms/${sso.realm}/account" "keycloak.png"

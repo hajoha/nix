@@ -125,7 +125,7 @@ cat <<'EOF'
   encrypt data at rest (rotating = data loss unless migrated):
     sure ACTIVE_RECORD_ENCRYPTION_*, sure-secret-key-base, tranquil master_key,
     commafeed tt-rss-feed-crypt-key, grafana GRAFANA_SECRET_KEY,
-    netbird data-store-encryption-key,
+    netbird data-store-encryption-key, trek encryption-key,
     borg_passphrase (borg key change-passphrase first)
   at a third party (new value there first, then sops):
     nginx INWX_*, homelab github token, hooks webhook-secret (GitHub webhook),

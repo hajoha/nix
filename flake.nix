@@ -304,9 +304,12 @@
           meta.description = "Split env-file sops values into one key per variable";
         };
 
-        # Ssh host key (= sops identity) for a new homelab container, made
-        # here instead of on the host: writes `age` into inventory/nodes.nix
-        # and the private key into hosts/homelab/container-keys.enc.json.
+        # Keys (= sops identities) for a new homelab container, made here
+        # instead of on the host: the ssh host key (classic `age`) into
+        # hosts/homelab/container-keys.enc.json and a post-quantum age key
+        # (`agePq`) into hosts/homelab/container-pq-keys.enc.json; both
+        # recipients go into inventory/nodes.nix. Resumable: a key already in
+        # its file is kept and only its recipient is (re)written.
         #   nix run .#new-node-key nix-foo
         new-node-key = {
           type = "app";
@@ -315,6 +318,7 @@
               name = "new-node-key";
               runtimeInputs = with pkgs; [
                 sops
+                age
                 openssh
                 ssh-to-age
                 jq
@@ -325,39 +329,67 @@
               text = ''
                 node=''${1:?usage: nix run .#new-node-key <node>}
                 file=hosts/homelab/container-keys.enc.json
+                pqfile=hosts/homelab/container-pq-keys.enc.json
                 nodes=inventory/nodes.nix
                 [ -f "$nodes" ] || { echo "run this from the repo root" >&2; exit 1; }
                 grep -qx "  $node = {" "$nodes" ||
                   { echo "no node '$node' in $nodes, add it first" >&2; exit 1; }
-                if [ -f "$file" ] && jq -e --arg n "$node" 'has($n)' "$file" >/dev/null; then
-                  echo "$node already has a key in $file" >&2; exit 1
-                fi
 
-                # creation rules must be current before encrypting
-                nix run .#sops-config >/dev/null
+                # creation rules must be current before encrypting (the rule for
+                # hosts/homelab/ does not depend on this node, so a node that is
+                # only half added does not matter here)
+                nix run .#sops-config >/dev/null ||
+                  echo "note: sops-config failed (node without agePq yet?), continuing" >&2
 
                 tmp=$(mktemp -d -p "''${XDG_RUNTIME_DIR:-/tmp}")
                 trap 'rm -rf "$tmp"' EXIT
-                ssh-keygen -q -t ed25519 -N "" -C "root@$node" -f "$tmp/key"
+                umask 077
+
+                has() { [ -f "$1" ] && jq -e --arg n "$node" 'has($n)' "$1" >/dev/null; }
+                # store file $2 as the node's entry in the sops JSON file $1
+                store() {
+                  if [ -f "$1" ]; then
+                    sops set "$1" "[\"$node\"]" "$(jq -Rs . < "$2")"
+                  else
+                    jq -n --arg n "$node" --rawfile k "$2" '{($n): $k}' > "$tmp/plain.json"
+                    sops encrypt --filename-override "$1" "$tmp/plain.json" > "$tmp/enc.json"
+                    install -m 644 "$tmp/enc.json" "$1"
+                    rm -f "$tmp/plain.json"
+                  fi
+                  git add "$1"
+                }
+                # <attr> = "<value>"; in the node's block (replace or add)
+                setattr() {
+                  awk -v n="$node" -v k="$1" -v v="$2" '
+                    $0 == "  " n " = {" { inblock = 1; print; next }
+                    inblock && $0 ~ ("^    " k " = ") { print "    " k " = \"" v "\";"; done = 1; next }
+                    inblock && $0 == "  };" { if (!done) print "    " k " = \"" v "\";"; inblock = 0 }
+                    { print }
+                  ' "$nodes" > "$tmp/nodes.nix"
+                  cat "$tmp/nodes.nix" > "$nodes"
+                }
+
+                if has "$file"; then
+                  echo "$node: ssh key already in $file, keeping it"
+                  sops decrypt --extract "[\"$node\"]" "$file" > "$tmp/key"
+                  ssh-keygen -y -f "$tmp/key" > "$tmp/key.pub"
+                else
+                  ssh-keygen -q -t ed25519 -N "" -C "root@$node" -f "$tmp/key"
+                  store "$file" "$tmp/key"
+                fi
                 age=$(ssh-to-age < "$tmp/key.pub")
 
-                if [ -f "$file" ]; then
-                  sops set "$file" "[\"$node\"]" "$(jq -Rs . < "$tmp/key")"
+                if has "$pqfile"; then
+                  echo "$node: post-quantum key already in $pqfile, keeping it"
+                  agePq=$(sops decrypt --extract "[\"$node\"]" "$pqfile" | age-keygen -y)
                 else
-                  jq -n --arg n "$node" --rawfile k "$tmp/key" '{($n): $k}' > "$tmp/plain.json"
-                  sops encrypt --filename-override "$file" "$tmp/plain.json" > "$tmp/enc.json"
-                  install -m 644 "$tmp/enc.json" "$file"
+                  age-keygen -pq -o "$tmp/pq" 2>/dev/null
+                  store "$pqfile" "$tmp/pq"
+                  agePq=$(age-keygen -y "$tmp/pq")
                 fi
-                git add "$file"
 
-                # age = "…"; in the node's block (replace or add)
-                awk -v n="$node" -v a="$age" '
-                  $0 == "  " n " = {" { inblock = 1; print; next }
-                  inblock && /^    age = / { print "    age = \"" a "\";"; done = 1; next }
-                  inblock && $0 == "  };" { if (!done) print "    age = \"" a "\";"; inblock = 0 }
-                  { print }
-                ' "$nodes" > "$tmp/nodes.nix"
-                cat "$tmp/nodes.nix" > "$nodes"
+                setattr age "$age"
+                setattr agePq "$agePq"
 
                 nix run .#sops-config
                 echo

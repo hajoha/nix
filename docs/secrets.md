@@ -24,7 +24,8 @@ one of two places:
   generates the key on the laptop. The private key is stored sops-encrypted
   in `hosts/homelab/container-keys.enc.json` (one JSON entry per node,
   readable by the homelab host and the admins), the matching `age` goes into
-  `nodes.nix`. On the host, sops-nix decrypts it to
+  `nodes.nix`. Its post-quantum age key (`agePq`) is made the same way and
+  stored in `hosts/homelab/container-pq-keys.enc.json`. On the host, sops-nix decrypts it to
   `/run/secrets/container-key-<node>` and `homelab-container-prepare` copies
   it to `/var/lib/homelab/keys/<node>/` before the container starts.
 - **Generated on the host** (containers that are not in that file):

@@ -7,6 +7,7 @@
 #                                       release with the same major version
 #
 # images.json: { "<container>": { "image": "registry/repo", "tag": "...",
+#   (Docker Hub images as docker.io/<user>/<repo>)
 #                                  "digest": "sha256:..." } }
 # Major-version bumps are only reported; change "tag" by hand for those.
 
@@ -24,10 +25,13 @@ reg() {
   local registry=$1 repo=$2
   shift 2
   local path=${*: -1} args=("${@:1:$#-1}")
-  local url="https://$registry/v2/$repo/$path" key="$registry/$repo"
+  # Docker Hub's API lives on its own host
+  local host=$registry
+  [ "$host" = docker.io ] && host=registry-1.docker.io
+  local url="https://$host/v2/$repo/$path" key="$registry/$repo"
   if [ -z "${tokens[$key]:-}" ]; then
     local hdr realm service
-    hdr=$(curl -sS -o /dev/null -D - "https://$registry/v2/" | tr -d '\r' | grep -i '^www-authenticate:' || true)
+    hdr=$(curl -sS -o /dev/null -D - "https://$host/v2/" | tr -d '\r' | grep -i '^www-authenticate:' || true)
     realm=$(sed -nE 's/.*realm="([^"]+)".*/\1/p' <<<"$hdr")
     service=$(sed -nE 's/.*service="([^"]+)".*/\1/p' <<<"$hdr")
     if [ -n "$realm" ]; then

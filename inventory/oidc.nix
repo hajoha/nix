@@ -68,6 +68,19 @@
     node = "nix-vikunja";
     redirects = [ "/auth/openid/keycloak" ];
   };
+  # Members of trek-admins get TREK's admin role on their next login
+  # (OIDC_ADMIN_VALUE in services/trek).
+  # Continuwuity's delegated auth (services/matrix); Element Web/X log in
+  # through it ("next-gen auth"), legacy password login is off.
+  matrix = {
+    node = "nix-matrix";
+    redirects = [ "/_continuwuity/oidc/complete" ];
+  };
+  trek = {
+    node = "nix-trek";
+    redirects = [ "/api/auth/oidc/callback" ];
+    groups = [ "trek-admins" ];
+  };
   # Dashboard + `netbird up` / netbird-ui (local PKCE callback ports).
   netbird = {
     node = "nix-netbird";

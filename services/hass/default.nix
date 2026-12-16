@@ -34,6 +34,7 @@ in
   imports = [
     ./automations.nix
     ./dashboard-unterwegs.nix
+    ./vacation.nix
   ];
   sops.secrets."hass_db_user" = {
     owner = "hass";

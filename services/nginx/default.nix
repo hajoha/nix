@@ -65,6 +65,26 @@ let
   arr = port: "http://${nodes.nix-arr.ip}:${toString port}";
   hass = port: "http://${nodes.nix-homeassistant.ip}:${toString port}";
 
+  # Matrix (services/matrix): server name = baseDomain, clients go to
+  # chat.<domain>. New rooms default to unencrypted (Element reads
+  # io.element.e2ee), so the Claude bot (services/claude) can read them.
+  matrixClient = builtins.toJSON {
+    "m.homeserver".base_url = nodes.nix-matrix.url;
+    "io.element.e2ee".default = false;
+  };
+  element = pkgs.element-web.override {
+    conf = {
+      default_server_config."m.homeserver" = {
+        base_url = nodes.nix-matrix.url;
+        server_name = baseDomain;
+      };
+      disable_custom_urls = true;
+      disable_guests = true;
+      room_directory.servers = [ baseDomain ];
+      default_theme = "dark";
+    };
+  };
+
   # LAN-only *arr UIs that are proxied without the shared headers.
   arrLanPlain = {
     radarr = 7878;
@@ -218,6 +238,12 @@ in
           locations."/.well-known/webfinger".extraConfig = ''
             add_header Content-Type application/jrd+json;
             return 200 '{"subject":"acct:info@${baseDomain}","links":[{"rel":"http://openid.net/specs/connect/1.0/issuer","href":"${nodes.nix-keycloak.url}"}]}';
+          '';
+          # Matrix delegation (no federation, so no /.well-known/matrix/server)
+          locations."= /.well-known/matrix/client".extraConfig = ''
+            default_type application/json;
+            add_header Access-Control-Allow-Origin "*";
+            return 200 '${matrixClient}';
           '';
         };
 
@@ -444,6 +470,27 @@ in
             client_max_body_size 20M; # task attachments, matches files.maxsize
           '';
           locations."/" = proxy nodes.nix-vikunja.addr "";
+        };
+
+        # Matrix: Element Web on /, the homeserver's APIs proxied
+        "${nodes.nix-matrix.fqdn}" = vhost {
+          root = element;
+          extraConfig = ''
+            client_max_body_size 50M;
+            add_header X-Frame-Options SAMEORIGIN;
+            add_header X-Content-Type-Options nosniff;
+            add_header Content-Security-Policy "frame-ancestors 'self'";
+          '';
+          locations."/_matrix" = proxy nodes.nix-matrix.addr "proxy_read_timeout 120s;";
+          locations."/_continuwuity" = proxy nodes.nix-matrix.addr "";
+          locations."/.well-known/matrix" = proxy nodes.nix-matrix.addr "";
+        };
+
+        "${nodes.nix-trek.fqdn}" = vhost {
+          extraConfig = ''
+            client_max_body_size 100M; # photos, documents, GPX/KML imports
+          '';
+          locations."/" = proxy nodes.nix-trek.addr "";
         };
 
         # --- Home Assistant + add-ons ---

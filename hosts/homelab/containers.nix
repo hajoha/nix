@@ -98,6 +98,16 @@ in
 
     nix-immich = lib.mkIf (params.gpu != null) dri;
 
+    # Docker inside the container (TREK's upstream image), same privileges
+    # Docker needs on nix-arr.
+    nix-trek = {
+      additionalCapabilities = [ "all" ];
+      extraFlags = [
+        "--system-call-filter=@keyring"
+        "--system-call-filter=bpf"
+      ];
+    };
+
     # nixarr: WireGuard network namespace (VPN confinement) and podman
     # containers inside the container. Needs broad privileges; if it misbehaves
     # this is the candidate for a microvm instead.
