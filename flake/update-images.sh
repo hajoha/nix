@@ -27,7 +27,7 @@ reg() {
   local path=${*: -1} args=("${@:1:$#-1}")
   # Docker Hub's API lives on its own host
   local host=$registry
-  [ "$host" = docker.io ] && host=registry-1.docker.io
+  [ "$host" = docker.io ] && host="registry-1.docker.io"
   local url="https://$host/v2/$repo/$path" key="$registry/$repo"
   if [ -z "${tokens[$key]:-}" ]; then
     local hdr realm service
