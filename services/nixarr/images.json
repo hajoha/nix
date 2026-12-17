@@ -1,8 +1,8 @@
 {
   "aurral": {
     "image": "ghcr.io/lklynet/aurral",
-    "tag": "2.13.0",
-    "digest": "sha256:75dd06805e3daefd49eb4f91d19f4110f0ef6eb1d2b13e48ae36120d113b48f0"
+    "tag": "3.4.0",
+    "digest": "sha256:56e116d4b82d47b938ba0abdcc8af90cf66a9fe1e798d78edf46a4add847aed1"
   },
   "grimmory": {
     "image": "ghcr.io/grimmory-tools/grimmory",
