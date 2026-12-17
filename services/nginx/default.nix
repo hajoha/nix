@@ -65,6 +65,26 @@ let
   arr = port: "http://${nodes.nix-arr.ip}:${toString port}";
   hass = port: "http://${nodes.nix-homeassistant.ip}:${toString port}";
 
+  # Matrix (services/matrix): server name = baseDomain, clients go to
+  # chat.<domain>. New rooms default to unencrypted (Element reads
+  # io.element.e2ee), so the Claude bot (services/claude) can read them.
+  matrixClient = builtins.toJSON {
+    "m.homeserver".base_url = nodes.nix-matrix.url;
+    "io.element.e2ee".default = false;
+  };
+  element = pkgs.element-web.override {
+    conf = {
+      default_server_config."m.homeserver" = {
+        base_url = nodes.nix-matrix.url;
+        server_name = baseDomain;
+      };
+      disable_custom_urls = true;
+      disable_guests = true;
+      room_directory.servers = [ baseDomain ];
+      default_theme = "dark";
+    };
+  };
+
   # LAN-only *arr UIs that are proxied without the shared headers.
   arrLanPlain = {
     radarr = 7878;
@@ -111,7 +131,7 @@ in
     ignoreIP = [
       "127.0.0.1"
       "10.60.0.0/16"
-      "100.64.0.0/10" # Tailscale/Headscale range
+      "100.64.0.0/10" # NetBird range (CGNAT)
     ];
 
     jails = {
@@ -143,7 +163,13 @@ in
     };
   };
   # 2. Tell sops-nix which keys to decrypt
-  sops.secrets."acme-inwx-env" = {
+  # INWX login for the DNS-01 challenge, vars.acme-inwx-env.* in ./secrets.enc.yaml
+  homelab.sopsEnv.acme-inwx-env = {
+    sopsFile = ./secrets.enc.yaml;
+    vars = [
+      "INWX_USERNAME"
+      "INWX_PASSWORD"
+    ];
     owner = "acme";
   };
   services.nginx = {
@@ -212,6 +238,12 @@ in
           locations."/.well-known/webfinger".extraConfig = ''
             add_header Content-Type application/jrd+json;
             return 200 '{"subject":"acct:info@${baseDomain}","links":[{"rel":"http://openid.net/specs/connect/1.0/issuer","href":"${nodes.nix-keycloak.url}"}]}';
+          '';
+          # Matrix delegation (no federation, so no /.well-known/matrix/server)
+          locations."= /.well-known/matrix/client".extraConfig = ''
+            default_type application/json;
+            add_header Access-Control-Allow-Origin "*";
+            return 200 '${matrixClient}';
           '';
         };
 
@@ -414,6 +446,13 @@ in
           locations."/" = proxy nodes.nix-paperless.addr "";
         };
 
+        # Whatever Claude serves on nix-claude:8765 (its own web apps), over
+        # HTTPS so PWAs/service workers work. LAN/VPN only: no auth in front.
+        "${nodes.nix-claude.fqdn}" = vhost {
+          lan = true;
+          locations."/" = proxy "http://${nodes.nix-claude.ip}:8765" "";
+        };
+
         "${nodes.nix-homebox.fqdn}" = vhost {
           lan = true;
           extraConfig = ''
@@ -438,6 +477,27 @@ in
             client_max_body_size 20M; # task attachments, matches files.maxsize
           '';
           locations."/" = proxy nodes.nix-vikunja.addr "";
+        };
+
+        # Matrix: Element Web on /, the homeserver's APIs proxied
+        "${nodes.nix-matrix.fqdn}" = vhost {
+          root = element;
+          extraConfig = ''
+            client_max_body_size 50M;
+            add_header X-Frame-Options SAMEORIGIN;
+            add_header X-Content-Type-Options nosniff;
+            add_header Content-Security-Policy "frame-ancestors 'self'";
+          '';
+          locations."/_matrix" = proxy nodes.nix-matrix.addr "proxy_read_timeout 120s;";
+          locations."/_continuwuity" = proxy nodes.nix-matrix.addr "";
+          locations."/.well-known/matrix" = proxy nodes.nix-matrix.addr "";
+        };
+
+        "${nodes.nix-trek.fqdn}" = vhost {
+          extraConfig = ''
+            client_max_body_size 100M; # photos, documents, GPX/KML imports
+          '';
+          locations."/" = proxy nodes.nix-trek.addr "";
         };
 
         # --- Home Assistant + add-ons ---
@@ -504,15 +564,39 @@ in
           '';
         };
 
-        # --- Headscale ---
-        "${nodes.nix-headscale.fqdn}" = vhost {
-          locations."/" = proxy "http://${nodes.nix-headscale.ip}:8080" ''
-            proxy_buffering off;
-            add_header Strict-Transport-Security "max-age=15552000; includeSubDomains" always;
-          '';
-          locations."/admin/" = proxy "http://${nodes.nix-headscale.ip}:3000/admin/" "";
-          locations."/admin".extraConfig = "return 301 /admin/ ;";
-        };
+        # --- NetBird (layout of upstream's infrastructure_files/nginx.tmpl.conf) ---
+        "${nodes.nix-netbird.fqdn}" =
+          let
+            nb = port: "${nodes.nix-netbird.ip}:${toString port}";
+            # long-lived gRPC streams of every peer
+            grpc = port: {
+              extraConfig = ''
+                client_body_timeout 1d;
+                grpc_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                grpc_set_header X-Real-IP $remote_addr;
+                grpc_pass grpc://${nb port};
+                grpc_read_timeout 1d;
+                grpc_send_timeout 1d;
+                grpc_socket_keepalive on;
+              '';
+            };
+            ws = port: proxy "http://${nb port}" ''
+              proxy_read_timeout 1d;
+              proxy_send_timeout 1d;
+            '';
+          in
+          vhost {
+            extraConfig = ''
+              client_header_timeout 1d;
+            '';
+            locations."/" = proxy "http://${nb 80}" "";
+            locations."/api" = proxy "http://${nb 8011}" "";
+            locations."/management.ManagementService/" = grpc 8011;
+            locations."/ws-proxy/management" = ws 8011;
+            locations."/signalexchange.SignalExchange/" = grpc 8012;
+            locations."/ws-proxy/signal" = ws 8012;
+            locations."/relay" = ws 33080;
+          };
 
         "${nodes.nix-opencloud.fqdn}" = vhost {
           http2 = false;
@@ -557,6 +641,9 @@ in
     acceptTerms = true;
     defaults.group = "nginx"; # This allows the nginx group to read the certs
     defaults.enableDebugLogs = true;
+    # P-384 instead of the default P-256 (ec256); see NSA PQC advisory 2026-12.
+    # Changing keyType changes the cert hash, so the next acme run re-issues.
+    defaults.keyType = "ec384";
     certs."${baseDomain}" = {
       extraDomainNames = [
         "*.${baseDomain}"
@@ -568,7 +655,7 @@ in
       # This ensures Nginx reloads whenever the certificate is renewed
       reloadServices = [ "nginx.service" ];
 
-      environmentFile = config.sops.secrets."acme-inwx-env".path;
+      environmentFile = config.sops.templates."acme-inwx-env.env".path;
       dnsAuthoritativePropagationCheck = false;
       dnsRecursivePropagationCheck = false;
     };

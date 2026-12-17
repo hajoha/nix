@@ -15,29 +15,34 @@ in
   };
   users.groups.listmonk = { };
 
-  # Update your sops config to ensure the group matches
-  sops.secrets."listmonk-env" = {
-    sopsFile = ./secrets.enc.yaml;
-    owner = "listmonk";
-    group = "listmonk";
-    mode = "0440";
-  };
-
-  sops.secrets."env" = {
+  # DB password: ./postgres.enc.yaml (the one nix-postgres sets). OIDC client
+  # secret: ./oidc.enc.yaml key `listmonk` (also set in Keycloak by
+  # keycloak-oidc-sync). The rest: vars.listmonk-env.* in ./secrets.enc.yaml.
+  sops.secrets."db-password" = {
     sopsFile = ./postgres.enc.yaml;
-    owner = "listmonk";
-    group = "listmonk";
-    mode = "0440";
     key = "password";
   };
-
-  sops.templates.".env" = {
+  sops.secrets."oidc-client-secret" = {
+    sopsFile = ./oidc.enc.yaml;
+    key = "listmonk";
+  };
+  homelab.sopsEnv.listmonk-env = {
+    sopsFile = ./secrets.enc.yaml;
+    vars = [
+      "LISTMONK_auth__oidc__enabled"
+      "LISTMONK_auth__oidc__auth_url"
+      "LISTMONK_auth__oidc__token_url"
+      "LISTMONK_auth__oidc__user_info_url"
+      "LISTMONK_auth__oidc__roles_claim"
+      "LISTMONK_auth__oidc__admin_role"
+    ];
+    extra = {
+      LISTMONK_db__password = config.sops.placeholder."db-password";
+      LISTMONK_auth__oidc__client_id = "listmonk"; # = inventory/oidc.nix
+      LISTMONK_auth__oidc__client_secret = config.sops.placeholder."oidc-client-secret";
+    };
     owner = "listmonk";
-
-    content = ''
-      ${config.sops.placeholder."listmonk-env"}
-      LISTMONK_db__password=${config.sops.placeholder."env"}
-    '';
+    restartUnits = [ "listmonk.service" ];
   };
 
   services.listmonk.database.mutableSettings = true;
@@ -58,7 +63,7 @@ in
       };
     };
 
-    secretFile = config.sops.templates.".env".path;
+    secretFile = config.sops.templates."listmonk-env.env".path;
 
     database.settings = {
       "auth.enabled" = true;

@@ -13,12 +13,14 @@
 }:
 let
   inherit (inventory) nodes;
+  # Loki / Thanos are only reachable through home-openwrt's tunnel
+  tunnelHome = lib.any (p: p.name == "home-openwrt") (lib.importJSON ./wireguard-peers.json);
 in
 {
   imports = [ ../../modules/nixos/alloy-agent.nix ];
 
   homelab.alloy = {
-    enable = true;
+    enable = tunnelHome;
     instance = "hetzner-vps-01";
     lokiUrl = "http://${nodes.nix-loki.ip}:${toString nodes.nix-loki.port}/loki/api/v1/push";
     remoteWriteUrl = "http://${nodes.nix-thanos.ip}:19291/api/v1/receive";

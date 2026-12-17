@@ -18,6 +18,7 @@
     ./ci.nix
     ./monitoring.nix
     ../../modules/nixos/homelab-host.nix
+    ../../modules/nixos/sops-age-pq.nix
     ../../services/build/default.nix
     ../../user/root.nix
     ../../services/ssh/root.nix
@@ -67,6 +68,8 @@
   # host's ssh key; its age key is hosts.homelab in inventory/keys.nix
   # (`homelab-age-keys` prints it).
   sops.age.sshKeyPaths = [ "/etc/ssh/ssh_host_ed25519_key" ];
+  # + post-quantum key, hostsPq.homelab in inventory/keys.nix
+  homelab.sopsAgePq.enable = true;
 
   # services/build signs with /etc/nix/signing-key.sec, which this host does
   # not have; a missing key would make every local build fail.

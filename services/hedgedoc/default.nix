@@ -11,29 +11,36 @@ in
 {
   # 1. SOPS Configuration
   sops.defaultSopsFile = ./secrets.enc.yaml;
-  sops.secrets."env" = {
-    # File should contain: CMD_DB_PASSWORD, CMD_OAUTH2_CLIENT_ID, CMD_OAUTH2_CLIENT_SECRET
-    owner = "hedgedoc";
-  };
+  # Session secret: vars.env.CMD_SESSION_SECRET in ./secrets.enc.yaml.
+  # OIDC client secret: ./oidc.enc.yaml key `hedgedoc` (also set in Keycloak
+  # by keycloak-oidc-sync). DB password: ./postgres.enc.yaml.
   sops.secrets."pg-password" = {
     owner = "hedgedoc";
     key = "password";
     sopsFile = ./postgres.enc.yaml;
   };
-
-  sops.templates.".env" = {
+  sops.secrets."oidc-client-secret" = {
+    sopsFile = ./oidc.enc.yaml;
+    key = "hedgedoc";
+  };
+  homelab.sopsEnv.hedgedoc = {
+    sopsFile = ./secrets.enc.yaml;
+    group = "env";
+    vars = [ "CMD_SESSION_SECRET" ];
+    extra = {
+      CMD_DB_PASSWORD = config.sops.placeholder."pg-password";
+      CMD_OAUTH2_CLIENT_ID = "hedgedoc";
+      CMD_OAUTH2_CLIENT_SECRET = config.sops.placeholder."oidc-client-secret";
+      CMD_OAUTH2_PROVIDERNAME = "SSO";
+    };
     owner = "hedgedoc";
-    # Use .placeholder to reference the actual decrypted values
-    content = ''
-      ${config.sops.placeholder.env}
-      CMD_DB_PASSWORD=${config.sops.placeholder."pg-password"}
-    '';
+    restartUnits = [ "hedgedoc.service" ];
   };
 
   services.hedgedoc = {
     enable = true;
     # Decrypted environment file containing secrets
-    environmentFile = config.sops.templates.".env".path;
+    environmentFile = config.sops.templates."hedgedoc.env".path;
 
     settings = {
       # Networking & Branding

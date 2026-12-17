@@ -15,6 +15,7 @@
     ./hardware-configuration.nix
     inputs.niri.nixosModules.niri
     ../../modules/nixos/dev-vm.nix
+    ../../modules/nixos/win11-vm
     #    ./../../modules/nixos/vm.nix
   ];
 
@@ -50,6 +51,21 @@
     "nix-command"
     "flakes"
   ];
+  # Lets hajoha use the caches from flake.nix nixConfig (and copy unsigned
+  # paths to/from this machine). Root-equivalent, but hajoha has sudo anyway.
+  nix.settings.trusted-users = [
+    "root"
+    "hajoha"
+  ];
+  # The same caches system-wide, so root / nixos-rebuild uses them too.
+  nix.settings.extra-substituters = [
+    "https://noctalia.cachix.org"
+    "https://tranquil.cachix.org"
+  ];
+  nix.settings.extra-trusted-public-keys = [
+    "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="
+    "tranquil.cachix.org-1:PoO+mGL6a6LcJiPakMDHN4E218/ei/7v2sxeDtNkSRg="
+  ];
 
   environment.sessionVariables.NIXOS_OZONE_WL = "1";
   boot.loader.systemd-boot.enable = true;
@@ -81,7 +97,6 @@
   };
   environment.systemPackages = [
     pkgs.ghostty.terminfo
-    pkgs.trayscale
   ];
 
   services.printing = {
@@ -102,8 +117,7 @@
 
   networking.firewall = {
     checkReversePath = "loose";
-    trustedInterfaces = [ "tailscale0" ];
-    allowedUDPPorts = [ config.services.tailscale.port ];
+    trustedInterfaces = [ config.services.netbird.clients.default.interface ];
   };
   time.timeZone = "Europe/Berlin";
   i18n.defaultLocale = "en_US.UTF-8";
@@ -182,9 +196,17 @@
   };
   console.useXkbConfig = true;
 
-  services.tailscale = {
+  # NetBird (self-hosted on the homelab, login via Keycloak). First time:
+  # `netbird up` (management URL comes from the environment below), or
+  # "Connect" in netbird-ui.
+  services.netbird = {
     enable = true;
     useRoutingFeatures = "client";
+    ui.enable = true; # netbird-ui tray, started by niri
+    clients.default.environment = {
+      NB_MANAGEMENT_URL = "https://netbird.hackler.io";
+      NB_ADMIN_URL = "https://netbird.hackler.io";
+    };
   };
 
   # Same `dev-vm` as on the work laptop: `cd ~/git/<repo> && dev-vm claude`.
@@ -194,8 +216,18 @@
     enable = true;
     user = "hajoha";
     repos = [
-      "/home/hajoha/git/home-nix"
+      "/home/hajoha/git/nix"
+      "/home/hajoha/git/vdb-infra"
     ];
+  };
+
+  # Windows 11 test VM (modules/nixos/win11-vm): Windows ISO goes to
+  # /var/lib/libvirt/images/Win11_x64.iso, then run `win11-install`.
+  # After setup has finished: install.enable = false.
+  virtualisation.win11-vm = {
+    enable = true;
+    memory = 6144;
+    vcpus = 4;
   };
 
 }

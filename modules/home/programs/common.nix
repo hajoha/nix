@@ -21,7 +21,6 @@
     librepods
     vorta
     opencloud-desktop
-    headscale
     _1password-gui
     rustdesk-flutter
     fido2-manage

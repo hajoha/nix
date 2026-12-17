@@ -43,7 +43,6 @@ in
   #   jwt_secret: <openssl rand -base64 48>
   #   dpop_secret: <openssl rand -base64 48>
   #   master_key: <openssl rand -base64 48>
-  #   sso_client_secret: <Keycloak client "tranquil-pds" → Credentials tab>
   #   smtp_host: <smtp host>
   #   smtp_username: <smtp user>
   #   smtp_password: <smtp password>
@@ -58,7 +57,11 @@ in
     "tranquil/jwt-secret" = appSecret "jwt_secret";
     "tranquil/dpop-secret" = appSecret "dpop_secret";
     "tranquil/master-key" = appSecret "master_key";
-    "tranquil/sso-client-secret" = appSecret "sso_client_secret";
+    # Keycloak client "tranquil" (set there by keycloak-oidc-sync)
+    "tranquil/sso-client-secret" = {
+      sopsFile = ./oidc.enc.yaml;
+      key = "tranquil";
+    };
     "tranquil/smtp-host" = appSecret "smtp_host";
     "tranquil/smtp-username" = appSecret "smtp_username";
     "tranquil/smtp-password" = appSecret "smtp_password";

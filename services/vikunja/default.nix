@@ -19,7 +19,11 @@ in
       };
     in
     {
-      "oidc-client-secret" = root; # Keycloak client "vikunja"
+      # Keycloak client "vikunja" (set there by keycloak-oidc-sync)
+      "oidc-client-secret" = root // {
+        sopsFile = ./oidc.enc.yaml;
+        key = "vikunja";
+      };
       "service-secret" = root; # signs JWTs; random default = logout on every restart
       "pg-password" = root // {
         sopsFile = ./postgres.enc.yaml;

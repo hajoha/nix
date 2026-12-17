@@ -39,10 +39,6 @@
       url = "github:Mic92/sops-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # headplane = {
-    #   url = "github:tale/headplane";
-    #   inputs.nixpkgs.follows = "nixpkgs";
-    # };
     disko = {
       url = "github:nix-community/disko";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -125,29 +121,38 @@
       inherit (hosts) homeConfigurations;
 
       deploy.nodes.homelab = homelab.deployNode;
+      # The VPS: root login is off, so deploy-rs logs in as mng and asks for
+      # its sudo password (interactiveSudo). Built here, then copied over
+      # (mng is a trusted nix user, hosts/hetzner-vps-01/configuration.nix).
+      # Same address as the WireGuard endpoint in hosts/hetzner-vps-01/wg-peer.sh.
+      deploy.nodes.hetzner-vps-01 = {
+        hostname = "89.167.0.183";
+        sshUser = "mng";
+        interactiveSudo = true;
+        remoteBuild = false;
+        magicRollback = true;
+        autoRollback = true;
+        profiles.system = {
+          user = "root";
+          path = deployLib.activate.nixos self.nixosConfigurations.hetzner-vps-01;
+        };
+      };
 
       # One container's system, e.g. `nix build .#containers.nix-paperless`
       legacyPackages.${system}.containers = lib.mapAttrs (
         _: c: c.config.system.build.toplevel
       ) self.nixosConfigurations.homelab.config.containers;
-      checks =
-        lib.recursiveUpdate
-          (builtins.mapAttrs (_: deployLib': deployLib'.deployChecks self.deploy) inputs.deploy-rs.lib)
-          {
-            ${system}.sops-config = pkgs.runCommand "sops-config-up-to-date" { } ''
-              if ! diff -u ${./.sops.yaml} ${sopsYaml}; then
-                echo ".sops.yaml is out of date, run: nix run .#sops-config" >&2
-                exit 1
-              fi
-              touch $out
-            '';
-          };
-
-      packages.${system} = {
-        sd-image-pi3 = self.nixosConfigurations.pi3-sendspin.config.system.build.sdImage;
-      };
-      packages.aarch64-linux.sd-image-pi3 =
-        self.nixosConfigurations.pi3-sendspin.config.system.build.sdImage;
+      # No deploy-rs deployChecks: both (deploy-schema via toJSON, and
+      # deploy-activate) depend on the whole homelab system, so
+      # `nix flake check` -- which `deploy` runs first -- would build it all
+      # locally despite remoteBuild = true.
+      checks.${system}.sops-config = pkgs.runCommand "sops-config-up-to-date" { } ''
+        if ! diff -u ${./.sops.yaml} ${sopsYaml}; then
+          echo ".sops.yaml is out of date, run: nix run .#sops-config" >&2
+          exit 1
+        fi
+        touch $out
+      '';
 
       apps.${system} = {
         # Regenerate .sops.yaml from the inventory (run from the repo root).
@@ -160,9 +165,151 @@
           meta.description = "Regenerate .sops.yaml from the inventory";
         };
 
-        # Ssh host key (= sops identity) for a new homelab container, made
-        # here instead of on the host: writes `age` into inventory/nodes.nix
-        # and the private key into hosts/homelab/container-keys.enc.json.
+        # Pin every images.json entry to its tag's current digest; see the
+        # header of flake/update-images.sh. `-- --bump` also moves version tags.
+        update-images = {
+          type = "app";
+          program = lib.getExe (
+            pkgs.writeShellApplication {
+              name = "update-images";
+              runtimeInputs = with pkgs; [
+                curl
+                jq
+                git
+                gnused
+                coreutils
+              ];
+              text = builtins.readFile ./flake/update-images.sh;
+            }
+          );
+          meta.description = "Pin OCI container images to their current digests";
+        };
+
+        # Re-encrypt every sops file to the current .sops.yaml recipients AND a
+        # fresh data key. updatekeys alone keeps the old data key, so old
+        # ciphertexts in git history (e.g. to classic X25519 keys) would still
+        # unlock the new files. Needs an admin identity that can decrypt all.
+        sops-rekey = {
+          type = "app";
+          program = lib.getExe (
+            pkgs.writeShellApplication {
+              name = "sops-rekey";
+              runtimeInputs = with pkgs; [
+                sops
+                git
+              ];
+              text = ''
+                [ -f .sops.yaml ] || { echo "run this from the repo root" >&2; exit 1; }
+                nix run .#sops-config >/dev/null
+                git ls-files -z | grep -zE '\.enc\.(yaml|toml|json|env|ini)$' |
+                  while IFS= read -r -d "" f; do
+                    echo "== $f"
+                    sops updatekeys --yes "$f"
+                    sops rotate --in-place "$f"
+                  done
+                echo "done; review with git diff, then commit and deploy"
+              '';
+            }
+          );
+          meta.description = "Re-encrypt all sops files to .sops.yaml with new data keys";
+        };
+
+        # New values for every secret this repo can change alone; see the
+        # header of flake/sops-rotate.sh. Dry run unless `-- --apply`.
+        sops-rotate = {
+          type = "app";
+          program = lib.getExe (
+            pkgs.writeShellApplication {
+              name = "sops-rotate";
+              runtimeInputs = with pkgs; [
+                sops
+                jq
+                openssl
+                coreutils
+                git
+              ];
+              runtimeEnv = {
+                OIDC_CLIENTS = pkgs.writeText "oidc-clients.json" (builtins.toJSON inventory.oidcClients);
+                SOPS_YAML = sopsYaml;
+              };
+              text = builtins.readFile ./flake/sops-rotate.sh;
+            }
+          );
+          meta.description = "Rotate every secret that needs no third party";
+        };
+
+        # One-off: whole env files stored as one sops value -> one sops key per
+        # variable, under `vars.<name>.<VAR>` in the same file. The old blob
+        # stays until the Nix side builds the env file from the single keys.
+        # Prints only variable names, never values.
+        sops-split-env = {
+          type = "app";
+          program = lib.getExe (
+            pkgs.writeShellApplication {
+              name = "sops-split-env";
+              runtimeInputs = with pkgs; [
+                sops
+                jq
+              ];
+              text = ''
+                [ -f .sops.yaml ] || { echo "run this from the repo root" >&2; exit 1; }
+                # file | sops path of the blob | name under vars.
+                blobs='
+                services/listmonk/secrets.enc.yaml|["listmonk-env"]|listmonk-env
+                services/sure/secrets.enc.yaml|["sure-env"]|sure-env
+                services/sure/secrets.enc.yaml|["ing-sync-env"]|ing-sync-env
+                services/opencloud/secrets.enc.yaml|["opencloud-env"]|opencloud-env
+                services/hedgedoc/secrets.enc.yaml|["env"]|env
+                services/keycloak/secrets.enc.yaml|["keycloak-env"]|keycloak-env
+                services/paperless/secrets.enc.yaml|["paperless-creds"]["env"]|paperless-env
+                services/nginx/secrets.enc.yaml|["acme-inwx-env"]|acme-inwx-env
+                '
+                while IFS='|' read -r file path name; do
+                  file=$(echo "$file" | xargs)
+                  [ -n "$file" ] || continue
+                  echo "== $file $path -> vars.$name"
+                  plain=$(sops decrypt --extract "$path" "$file")
+
+                  # every non-empty, non-comment line must be VAR=value
+                  ok=1
+                  while IFS= read -r line; do
+                    case "$line" in "" | "#"*) continue ;; esac
+                    line=''${line#export }
+                    if ! [[ $line =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+                      echo "  a line is not VAR=value (multi-line value?), blob left as is" >&2
+                      ok=0
+                      break
+                    fi
+                  done <<< "$plain"
+                  [ "$ok" = 1 ] || continue
+
+                  while IFS= read -r line; do
+                    case "$line" in "" | "#"*) continue ;; esac
+                    line=''${line#export }
+                    var=''${line%%=*}
+                    val=''${line#*=}
+                    # one pair of surrounding quotes, as systemd strips them
+                    if [[ $val =~ ^\"(.*)\"$ ]] || [[ $val =~ ^\'(.*)\'$ ]]; then
+                      val=''${BASH_REMATCH[1]}
+                    fi
+                    sops set "$file" "[\"vars\"][\"$name\"][\"$var\"]" "$(printf '%s' "$val" | jq -Rs .)"
+                    echo "  $var"
+                  done <<< "$plain"
+                done <<< "$blobs"
+                echo
+                echo "done. Paste the output above (names only) back to Claude."
+              '';
+            }
+          );
+          meta.description = "Split env-file sops values into one key per variable";
+        };
+
+        # Keys (= sops identities) for a new homelab container, made here
+        # instead of on the host: the ssh host key (classic `age`) into
+        # hosts/homelab/container-keys.enc.json and a post-quantum age key
+        # (`agePq`) into hosts/homelab/container-pq-keys.enc.json; both
+        # recipients go into inventory/nodes.nix. Resumable: a key already in
+        # its file is kept and only its recipient is (re)written.
         #   nix run .#new-node-key nix-foo
         new-node-key = {
           type = "app";
@@ -171,6 +318,7 @@
               name = "new-node-key";
               runtimeInputs = with pkgs; [
                 sops
+                age
                 openssh
                 ssh-to-age
                 jq
@@ -181,39 +329,67 @@
               text = ''
                 node=''${1:?usage: nix run .#new-node-key <node>}
                 file=hosts/homelab/container-keys.enc.json
+                pqfile=hosts/homelab/container-pq-keys.enc.json
                 nodes=inventory/nodes.nix
                 [ -f "$nodes" ] || { echo "run this from the repo root" >&2; exit 1; }
                 grep -qx "  $node = {" "$nodes" ||
                   { echo "no node '$node' in $nodes, add it first" >&2; exit 1; }
-                if [ -f "$file" ] && jq -e --arg n "$node" 'has($n)' "$file" >/dev/null; then
-                  echo "$node already has a key in $file" >&2; exit 1
-                fi
 
-                # creation rules must be current before encrypting
-                nix run .#sops-config >/dev/null
+                # creation rules must be current before encrypting (the rule for
+                # hosts/homelab/ does not depend on this node, so a node that is
+                # only half added does not matter here)
+                nix run .#sops-config >/dev/null ||
+                  echo "note: sops-config failed (node without agePq yet?), continuing" >&2
 
                 tmp=$(mktemp -d -p "''${XDG_RUNTIME_DIR:-/tmp}")
                 trap 'rm -rf "$tmp"' EXIT
-                ssh-keygen -q -t ed25519 -N "" -C "root@$node" -f "$tmp/key"
+                umask 077
+
+                has() { [ -f "$1" ] && jq -e --arg n "$node" 'has($n)' "$1" >/dev/null; }
+                # store file $2 as the node's entry in the sops JSON file $1
+                store() {
+                  if [ -f "$1" ]; then
+                    sops set "$1" "[\"$node\"]" "$(jq -Rs . < "$2")"
+                  else
+                    jq -n --arg n "$node" --rawfile k "$2" '{($n): $k}' > "$tmp/plain.json"
+                    sops encrypt --filename-override "$1" "$tmp/plain.json" > "$tmp/enc.json"
+                    install -m 644 "$tmp/enc.json" "$1"
+                    rm -f "$tmp/plain.json"
+                  fi
+                  git add "$1"
+                }
+                # <attr> = "<value>"; in the node's block (replace or add)
+                setattr() {
+                  awk -v n="$node" -v k="$1" -v v="$2" '
+                    $0 == "  " n " = {" { inblock = 1; print; next }
+                    inblock && $0 ~ ("^    " k " = ") { print "    " k " = \"" v "\";"; done = 1; next }
+                    inblock && $0 == "  };" { if (!done) print "    " k " = \"" v "\";"; inblock = 0 }
+                    { print }
+                  ' "$nodes" > "$tmp/nodes.nix"
+                  cat "$tmp/nodes.nix" > "$nodes"
+                }
+
+                if has "$file"; then
+                  echo "$node: ssh key already in $file, keeping it"
+                  sops decrypt --extract "[\"$node\"]" "$file" > "$tmp/key"
+                  ssh-keygen -y -f "$tmp/key" > "$tmp/key.pub"
+                else
+                  ssh-keygen -q -t ed25519 -N "" -C "root@$node" -f "$tmp/key"
+                  store "$file" "$tmp/key"
+                fi
                 age=$(ssh-to-age < "$tmp/key.pub")
 
-                if [ -f "$file" ]; then
-                  sops set "$file" "[\"$node\"]" "$(jq -Rs . < "$tmp/key")"
+                if has "$pqfile"; then
+                  echo "$node: post-quantum key already in $pqfile, keeping it"
+                  agePq=$(sops decrypt --extract "[\"$node\"]" "$pqfile" | age-keygen -y)
                 else
-                  jq -n --arg n "$node" --rawfile k "$tmp/key" '{($n): $k}' > "$tmp/plain.json"
-                  sops encrypt --filename-override "$file" "$tmp/plain.json" > "$tmp/enc.json"
-                  install -m 644 "$tmp/enc.json" "$file"
+                  age-keygen -pq -o "$tmp/pq" 2>/dev/null
+                  store "$pqfile" "$tmp/pq"
+                  agePq=$(age-keygen -y "$tmp/pq")
                 fi
-                git add "$file"
 
-                # age = "…"; in the node's block (replace or add)
-                awk -v n="$node" -v a="$age" '
-                  $0 == "  " n " = {" { inblock = 1; print; next }
-                  inblock && /^    age = / { print "    age = \"" a "\";"; done = 1; next }
-                  inblock && $0 == "  };" { if (!done) print "    age = \"" a "\";"; inblock = 0 }
-                  { print }
-                ' "$nodes" > "$tmp/nodes.nix"
-                cat "$tmp/nodes.nix" > "$nodes"
+                setattr age "$age"
+                setattr agePq "$agePq"
 
                 nix run .#sops-config
                 echo

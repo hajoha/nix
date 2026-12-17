@@ -13,10 +13,10 @@ let
   # for Tidal, TheAudioDB, ...). The nixpkgs build is from source and lacks it,
   # so the file is taken unchanged from the wheel of the same version. It is not
   # redistributable: never push this build to a public binary cache.
-  maVersion = "2.10.12";
+  maVersion = "2.10.15";
   maOfficialWheel = pkgs.fetchurl {
     url = "https://github.com/music-assistant/server/releases/download/${maVersion}/music_assistant-${maVersion}-py3-none-any.whl";
-    hash = "sha256-ny6/igiH3m1zGNGTJdC7OzOh0wvarSKaMQvRlnQ4zKA=";
+    hash = "sha256-SMJnyarR1TsR0KeXdaiF2NMYQA5JxZDG0MXQy+FCUPc=";
   };
   musicAssistant =
     assert lib.assertMsg (pkgs.music-assistant.version == maVersion)
@@ -34,6 +34,7 @@ in
   imports = [
     ./automations.nix
     ./dashboard-unterwegs.nix
+    ./vacation.nix
   ];
   sops.secrets."hass_db_user" = {
     owner = "hass";

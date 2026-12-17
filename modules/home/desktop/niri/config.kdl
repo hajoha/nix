@@ -14,9 +14,13 @@ environment {
     QT_WAYLAND_DISABLE_WINDOWDECORATION "1"
     _JAVA_AWT_WM_NONREPARENTING "1"
 
-    // Uncomment together with the xwayland-satellite spawn below
-    // if you need X11 apps.
-    // DISPLAY ":0"
+    // DISPLAY is set by niri itself (xwayland-satellite below).
+}
+
+// X11 apps (e.g. anydesk): niri starts xwayland-satellite on demand and
+// exports DISPLAY. The path is filled in by modules/home/desktop/niri.nix.
+xwayland-satellite {
+    path "@xwaylandSatellite@"
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -224,7 +228,7 @@ spawn-at-startup "signal-desktop"
 spawn-at-startup "thunderbird"
 spawn-at-startup "firefox"
 spawn-at-startup "opencloud"
-spawn-at-startup "tailscale" "systray"
+spawn-at-startup "netbird-ui"
 
 // ─────────────────────────────────────────────────────────────
 // Window rules
@@ -383,7 +387,7 @@ binds {
     Mod+Return { spawn "alacritty"; }
         // ── Launching
     Mod+D hotkey-overlay-title="Launcher" { spawn "noctalia" "msg" "panel-toggle" "launcher"; }
-    Mod+Z hotkey-overlay-title="Launcher" { spawn "noctalia" "msg" "panel-toggle" "launcher /zed"; }
+    Mod+Z hotkey-overlay-title="Projects (~/git) in Zed" { spawn "noctalia" "msg" "panel-toggle" "launcher /git"; }
     Mod+V { spawn "noctalia" "msg" "panel-toggle" "clipboard"; }
     Mod+S hotkey-overlay-title="Control center" { spawn "noctalia" "msg" "panel-toggle" "control-center"; }
     Mod+X hotkey-overlay-title="Session menu" { spawn "noctalia" "msg" "panel-toggle" "session"; }

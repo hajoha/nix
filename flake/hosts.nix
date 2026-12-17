@@ -26,14 +26,6 @@ let
 in
 {
   nixosConfigurations = {
-    pi3-sendspin = nixpkgs.lib.nixosSystem {
-      specialArgs = { inherit inputs baseDomain; };
-      modules = [
-        ../hosts/pi3-sendspin/configuration.nix
-        sops-nix.nixosModules.sops
-      ];
-    };
-
     nixmaschine = nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
       specialArgs = { inherit inputs nixgl baseDomain; };

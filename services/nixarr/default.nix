@@ -11,6 +11,10 @@ let
   keycloakUrl = nodes.nix-keycloak.url;
   stateDir = "/data/media/.state/nixarr/seerr";
 
+  # OCI images pinned by digest; refresh with `nix run .#update-images`.
+  images = lib.importJSON ./images.json;
+  image = name: let i = images.${name}; in "${i.image}:${i.tag}@${i.digest}";
+
   beetsWithPlugins = pkgs.python3Packages.beets.override {
     pluginOverrides = {
       chroma.enable = true; # AcoustID - not on by default
@@ -409,10 +413,15 @@ in
   sops = {
     defaultSopsFile = ./secrets.enc.yaml;
     validateSopsFiles = false;
+    # Keycloak clients "seerr" and "aurral" (set there by keycloak-oidc-sync)
     secrets.oidc_client_secret = {
+      sopsFile = ./oidc.enc.yaml;
+      key = "seerr";
       owner = "root";
     };
     secrets.aurral_oidc_client_secret = {
+      sopsFile = ./oidc.enc.yaml;
+      key = "aurral";
       owner = "root";
     };
 
@@ -440,6 +449,10 @@ in
 
   # 3. Virtualization & OCI Containers Layer
   virtualisation.docker.enable = true;
+  # Docker's containerd image store can't extract some layers inside the
+  # nspawn container ("mount callback failed ... operation not permitted");
+  # the classic overlay2 graph driver works.
+  virtualisation.docker.daemon.settings.features.containerd-snapshotter = false;
   virtualisation.oci-containers = {
     backend = "docker";
     containers = {
@@ -474,7 +487,7 @@ in
 
       # --- Books: library / reading layer (replaces autocaliweb) ---
       grimmory-mariadb = {
-        image = "lscr.io/linuxserver/mariadb:latest";
+        image = image "grimmory-mariadb";
         autoStart = true;
         environment = {
           PUID = "1000";
@@ -492,7 +505,7 @@ in
       };
 
       grimmory = {
-        image = "ghcr.io/grimmory-tools/grimmory:v3.5.0";
+        image = image "grimmory";
         autoStart = true;
         ports = [
           "6060:6060" # Web UI / OPDS / KOReader & Kobo sync
@@ -503,6 +516,11 @@ in
           TZ = "Etc/UTC";
           DATABASE_URL = "jdbc:mariadb://grimmory-mariadb:3306/grimmory";
           DATABASE_USERNAME = "grimmory"; # was DB_USER
+          # sso.<domain> resolves to nix-nginx (10.60.1.17) at home; Grimmory's
+          # SSRF filter refuses private addresses for the OIDC provider unless
+          # this is set. OIDC itself is set up in Grimmory's admin UI (public
+          # client "grimmory", inventory/oidc.nix).
+          OIDC_ALLOW_UNSAFE_HOSTS = "true";
         };
         environmentFiles = [
           config.sops.templates."grimmory.env".path
@@ -581,7 +599,7 @@ in
       #   ];
       # };
       profilarr = {
-        image = "ghcr.io/dictionarry-hub/profilarr:latest";
+        image = image "profilarr";
         autoStart = true;
         ports = [
           "6868:6868"
@@ -605,7 +623,7 @@ in
 
       # NEW: profilarr-parser container
       profilarr-parser = {
-        image = "ghcr.io/dictionarry-hub/profilarr-parser:latest";
+        image = image "profilarr-parser";
         autoStart = true;
         # Docker Compose 'expose' just opens the port to other containers,
         # so we pass it inside the Docker bridge network via extraOptions.
@@ -614,7 +632,7 @@ in
         ];
       };
       aurral = {
-        image = "ghcr.io/lklynet/aurral:2.4.0";
+        image = image "aurral";
         autoStart = true;
         environment = {
           PUID = "1000";

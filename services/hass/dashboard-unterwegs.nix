@@ -55,6 +55,25 @@ let
               show_package_alarm = true;
             }
           ])
+          # vacation mode (services/hass/vacation.nix)
+          (section "Urlaub" [
+            {
+              type = "tile";
+              entity = "input_boolean.vacation_mode";
+              features = [ { type = "toggle"; } ];
+              features_position = "inline";
+            }
+            {
+              type = "entities";
+              entities = [
+                "input_datetime.vacation_depart"
+                "input_datetime.vacation_return"
+                "sensor.vacation_preheat_at"
+                "sensor.vacation_open_windows"
+                "sensor.vacation_offline_devices"
+              ];
+            }
+          ])
         ];
       }
     ];

@@ -44,18 +44,29 @@ in
     restartUnits = sureUnits;
   };
 
-  # Multiline KEY=value block. Consumed two ways:
-  #   1. EnvironmentFile= on the units (systemd parses it as root, merges into
-  #      the env before dropping to User=sure)
-  #   2. `source`d by the sure-rails / sure-console CLI wrapper, which runs as
-  #      `sure` → hence owner/group below.
-  # No `export` prefixes, no shell syntax: systemd would reject those lines.
-  sops.secrets."sure-env" = {
-    format = "yaml";
+  # Env for the units (EnvironmentFile=, parsed by systemd as root) and for
+  # the sure-rails CLI wrapper (`source`d as `sure`, hence owner). Built from
+  # single keys vars.sure-env.* in ./secrets.enc.yaml; the OIDC client secret
+  # is ./oidc.enc.yaml key `sure` (also set in Keycloak by keycloak-oidc-sync).
+  # ACTIVE_RECORD_ENCRYPTION_* encrypt data in the DB: never rotate them.
+  sops.secrets."oidc-client-secret" = {
+    sopsFile = ./oidc.enc.yaml;
+    key = "sure";
+    restartUnits = sureUnits;
+  };
+  homelab.sopsEnv.sure-env = {
     sopsFile = ./secrets.enc.yaml;
+    vars = [
+      "SMTP_ADDRESS"
+      "SMTP_USERNAME"
+      "SMTP_PASSWORD"
+      "EMAIL_SENDER"
+      "ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY"
+      "ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY"
+      "ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT"
+    ];
+    extra.OIDC_CLIENT_SECRET = config.sops.placeholder."oidc-client-secret";
     owner = "sure";
-    group = "sure";
-    mode = "0440";
     restartUnits = sureUnits;
   };
 
@@ -88,7 +99,7 @@ in
     sidekiqThreads = 5;
 
     secretKeyBaseFile = config.sops.secrets."sure-secret-key-base".path;
-    extraEnvFiles = [ config.sops.secrets."sure-env".path ];
+    extraEnvFiles = [ config.sops.templates."sure-env.env".path ];
 
     redis.createLocally = true; # unix socket (port = 0 default)
 
@@ -102,7 +113,7 @@ in
     };
 
     # Non-secret values only — these end up in the unit file in the store and
-    # in `systemctl show`. The client secret lives in sure-env instead.
+    # in `systemctl show`. The client secret comes from sops (sure-env.env).
     environment = {
       APP_DOMAIN = domain;
       REQUIRE_INVITE_CODE = "true";
@@ -122,9 +133,11 @@ in
   };
   environment.systemPackages = [
     (pkgs.writeShellScriptBin "sure-rails-env" ''
-      set -a
-      . ${config.sops.secrets."sure-env".path}
-      set +a
+      # VAR=value lines, values unquoted (as systemd reads them): export
+      # verbatim instead of `source`, which would split values with spaces
+      while IFS= read -r line; do
+        [ -n "$line" ] && export "$line"
+      done < ${config.sops.templates."sure-env.env".path}
       exec ${lib.getExe pkgs.sudo} -E -u sure \
         ${config.services.sure.package.rubyEnv}/bin/bundle exec rails "$@"
     '')
@@ -140,11 +153,16 @@ in
     StartLimitBurst = 10;
   };
 
-  # KEY=value lines, read by systemd as root before dropping to `sure`.
-  sops.secrets."ing-sync-env" = {
-    format = "yaml";
+  # read by systemd as root before dropping to `sure`
+  homelab.sopsEnv.ing-sync-env = {
     sopsFile = ./secrets.enc.yaml;
-    mode = "0400";
+    vars = [
+      "FINTS_USER"
+      "FINTS_PIN"
+      "FINTS_IBAN"
+      "SURE_API_KEY"
+      "SURE_ACCOUNT_ID"
+    ];
     restartUnits = [ "ing-sync.service" ];
   };
 
@@ -159,7 +177,7 @@ in
       Type = "oneshot";
       User = "sure";
       Group = "sure";
-      EnvironmentFile = config.sops.secrets."ing-sync-env".path;
+      EnvironmentFile = config.sops.templates."ing-sync-env.env".path;
       StateDirectory = "ing-sync";
       StateDirectoryMode = "0700";
       ExecStart = "${ingSync}/bin/ing-sync";

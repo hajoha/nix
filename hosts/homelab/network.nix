@@ -39,4 +39,15 @@ in
   networking.nameservers = m.nameservers;
 
   networking.firewall.enable = true; # only ssh (services/ssh/root.nix)
+
+  # Restarting a VLAN's netdev unit deletes and recreates the interface: every
+  # container macvlan on it dies, and containers starting meanwhile fail with
+  # "Failed to get device service" (a deploy on 2026-12-08 rolled back that
+  # way after a nixpkgs bump changed these units). Changes apply at reboot.
+  systemd.services = lib.mkMerge (
+    map (v: {
+      "${v}-netdev".restartIfChanged = false;
+      "network-addresses-${v}".restartIfChanged = false;
+    }) (lib.attrNames params.vlans)
+  );
 }

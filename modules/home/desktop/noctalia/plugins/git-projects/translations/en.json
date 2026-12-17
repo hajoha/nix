@@ -1,0 +1,8 @@
+{
+  "settings": {
+    "root": {
+      "description": "Every directory directly inside this folder is listed.",
+      "label": "Projects folder"
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "trek": {
+    "image": "docker.io/mauriceboe/trek",
+    "tag": "5.2.2",
+    "digest": "sha256:593377c1aa873fca6d5b513b00abde369fbcfae22ec57754bf1a287e2682d1ee"
+  }
+}

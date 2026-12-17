@@ -9,7 +9,11 @@ in
 {
   sops.defaultSopsFile = ./secrets.enc.yaml;
   # Client secret of the Keycloak client "homebox"
-  sops.secrets."oidc-client-secret" = { };
+  # Keycloak client "homebox" (set there by keycloak-oidc-sync)
+  sops.secrets."oidc-client-secret" = {
+    sopsFile = ./oidc.enc.yaml;
+    key = "homebox";
+  };
   sops.secrets."pg-password" = {
     sopsFile = ./postgres.enc.yaml;
     key = "password";

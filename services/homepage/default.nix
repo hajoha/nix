@@ -49,6 +49,7 @@ let
       (app "Immich" "photo" "immich.png" "Photos & videos · gallery, backup, albums, pictures")
       (app "OpenCloud" "opencloud" "open-cloud.png" "Files, sync & office documents · drive, share, upload")
       (app "Vikunja" "todo" "vikunja.png" "Tasks, ideas & projects · todo, kanban, reminders")
+      (app "TREK" "trek" "mdi-airplane" "Trip planning · travel, itinerary, map, packing list")
       (app "HedgeDoc" "hedgedoc" "hedgedoc.png" "Collaborative markdown notes · pad, write, share")
       (app "CommaFeed" "rss" "commafeed.png" "RSS feed reader · news, blogs, subscribe")
       (app "Account" "${nodes.nix-keycloak.url}/realms/${sso.realm}/account" "keycloak.png"
@@ -56,7 +57,7 @@ let
       )
     ];
 
-    # LAN or VPN (Tailscale/Headscale) only
+    # LAN or VPN (NetBird) only
     VPN = [
       (app "Home Assistant" "homeassistant" "home-assistant.png" "Smart home · lights, heating, automations, voice")
       (app "Music Assistant" "musicassistant" "music-assistant.png" "Music in every room · speakers, spotify, play")
@@ -95,7 +96,11 @@ in
 {
   sops.defaultSopsFile = ./secrets.enc.yaml;
   # read via LoadCredential, so root-only is enough
-  sops.secrets."oidc-client-secret" = { }; # Keycloak client "homepage"
+  # Keycloak client "homepage" (set there by keycloak-oidc-sync)
+  sops.secrets."oidc-client-secret" = {
+    sopsFile = ./oidc.enc.yaml;
+    key = "homepage";
+  };
   sops.secrets."cookie-secret" = { }; # 32 random bytes: openssl rand -hex 16
 
   services.oauth2-proxy = {

@@ -161,7 +161,10 @@ in
         Type = "oneshot";
         RemainAfterExit = true;
       };
-      path = [ pkgs.openssh ];
+      path = [
+        pkgs.openssh
+        pkgs.age
+      ];
       script = ''
         install -d -m 700 ${keyRoot}
       ''
@@ -171,6 +174,11 @@ in
           echo "generating ssh host key for ${name}"
           install -d -m 700 ${keyRoot}/${name}
           ssh-keygen -q -t ed25519 -N "" -C "root@${name}" -f "$key"
+        fi
+        pq=${keyRoot}/${name}/age-pq.txt
+        if [ ! -s "$pq" ]; then
+          echo "generating post-quantum age key for ${name}"
+          (umask 077 && age-keygen -pq -o "$pq.tmp" 2>/dev/null) && mv "$pq.tmp" "$pq"
         fi
       '') (attrNames serviceNodes);
     };
@@ -191,18 +199,24 @@ in
     )
   ) serviceNodes;
 
-  # Prints the age recipient of the host and of every container key, for
-  # inventory/keys.nix (hosts.homelab) and nodes.nix (`age`).
+  # Prints the age recipients of the host and of every container, for
+  # inventory/keys.nix (hosts / hostsPq .homelab) and nodes.nix (`age`, `agePq`).
   environment.systemPackages = [
     (pkgs.writeShellApplication {
       name = "homelab-age-keys";
-      runtimeInputs = [ pkgs.ssh-to-age ];
+      runtimeInputs = [
+        pkgs.ssh-to-age
+        pkgs.age
+      ];
       text = ''
+        pq() { if [ -s "$1" ]; then age-keygen -y "$1"; else echo "-"; fi; }
         printf '%-24s %s\n' "host (keys.hosts.homelab)" "$(ssh-to-age < /etc/ssh/ssh_host_ed25519_key.pub)"
+        printf '%-24s %s\n' "host (keys.hostsPq.homelab)" "$(pq /var/lib/sops-nix/age-pq.txt)"
         for d in ${keyRoot}/*/; do
           n=$(basename "$d")
           [ -f "$d/ssh_host_ed25519_key.pub" ] || continue
-          printf '%-24s %s\n' "$n" "$(ssh-to-age < "$d/ssh_host_ed25519_key.pub")"
+          printf '%-24s age   = %s\n' "$n" "$(ssh-to-age < "$d/ssh_host_ed25519_key.pub")"
+          printf '%-24s agePq = %s\n' "" "$(pq "$d/age-pq.txt")"
         done
       '';
     })

@@ -1,0 +1,196 @@
+diff --git a/server.ts b/server.ts
+index 7600f40..1b6cdb9 100644
+--- a/server.ts
++++ b/server.ts
+@@ -25,6 +25,8 @@ import {
+   CallToolRequestSchema,
+ } from '@modelcontextprotocol/sdk/types.js'
+ import { z } from 'zod'
++import { marked } from 'marked'
++import { execFile } from 'child_process'
+ import {
+   readFileSync, writeFileSync, mkdirSync,
+   renameSync, realpathSync, chmodSync,
+@@ -97,6 +99,139 @@ async function matrixFetch(
+   return res.json()
+ }
+ 
++// Markdown -> Matrix HTML (body stays the plain Markdown source)
++function formatted(body: string): Record<string, string> {
++  return {
++    format: 'org.matrix.custom.html',
++    formatted_body: marked.parse(body, { async: false, gfm: true, breaks: true }) as string,
++  }
++}
++
++// --- "!" commands: drive the Claude Code TUI in tmux (homelab nix-claude) ---
++// Handled here, never shown to Claude, so they work while Claude is stuck.
++const TMUX_BIN = process.env.MATRIX_TMUX_BIN
++const TMUX_SOCKET = process.env.MATRIX_TMUX_SOCKET
++const TMUX_SESSION = process.env.MATRIX_TMUX_SESSION ?? 'claude'
++
++function tmux(...args: string[]): Promise<string> {
++  return new Promise((resolve, reject) => {
++    if (!TMUX_BIN || !TMUX_SOCKET) return reject(new Error('tmux not configured (MATRIX_TMUX_BIN/SOCKET)'))
++    execFile(TMUX_BIN, ['-S', TMUX_SOCKET, ...args], { timeout: 10000 }, (err, stdout, stderr) =>
++      err ? reject(new Error(String(stderr).trim() || err.message)) : resolve(String(stdout)))
++  })
++}
++
++const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
++
++// The visible terminal, trailing blanks and repeated empty lines removed.
++async function screen(lines = 40): Promise<string> {
++  const rows = (await tmux('capture-pane', '-p', '-t', TMUX_SESSION))
++    .split('\n').map(l => l.replace(/\s+$/, ''))
++  while (rows.length && rows[rows.length - 1] === '') rows.pop()
++  return rows.filter((l, i, a) => !(l === '' && a[i - 1] === '')).slice(-lines).join('\n')
++}
++
++// Wait until the screen stops changing (max ~90 s; a working spinner never
++// settles), then return it.
++async function settledScreen(): Promise<string> {
++  let prev = ''
++  for (let i = 0; i < 45; i++) {
++    await sleep(2000)
++    const cur = await screen()
++    if (cur === prev) return cur
++    prev = cur
++  }
++  return prev
++}
++
++function codeBlock(text: string): string {
++  return '```\n' + text.replace(/```/g, "'''") + '\n```'
++}
++
++const KEYS = new Set([
++  'Enter', 'Escape', 'Up', 'Down', 'Left', 'Right', 'Tab', 'Space', 'BSpace',
++  '1', '2', '3', '4', '5', '6', '7', '8', '9',
++])
++
++const COMMAND_HELP = [
++  '`!esc` – interrupt Claude (Escape)',
++  '`!restart` – restart the session, conversation is kept (~30 s)',
++  '`!screen` – show the terminal',
++  '`!key Enter|Escape|Up|Down|Left|Right|Tab|Space|BSpace|1-9 …` – press keys (menus, dialogs)',
++  '`!<command> [args]` – run `/<command>` in Claude Code, e.g. `!compact`, `!clear`, `!cost`, `!context`, `!model sonnet`',
++  '`!help` – this list',
++].join('\n')
++
++async function handleCommand(text: string): Promise<void> {
++  const [head = '', ...rest] = text.slice(1).trim().split(/\s+/)
++  const name = head.toLowerCase()
++  switch (name) {
++    case '':
++    case 'help':
++      await sendMessage(ROOM_ID!, COMMAND_HELP)
++      return
++    case 'esc':
++      await tmux('send-keys', '-t', TMUX_SESSION, 'Escape')
++      await sendMessage(ROOM_ID!, 'Sent Escape.\n\n' + codeBlock(await settledScreen()))
++      return
++    case 'restart':
++      await sendMessage(ROOM_ID!, 'Restarting the session, back in ~30 s with the same conversation.')
++      await tmux('kill-server') // ends Claude (and this server); systemd restarts it
++      return
++    case 'screen':
++      await sendMessage(ROOM_ID!, codeBlock(await screen()))
++      return
++    case 'key': {
++      if (rest.length === 0 || !rest.every(k => KEYS.has(k))) {
++        await sendMessage(ROOM_ID!, `Allowed keys: ${[...KEYS].join(' ')}`)
++        return
++      }
++      for (const k of rest) {
++        await tmux('send-keys', '-t', TMUX_SESSION, k)
++        await sleep(200)
++      }
++      await sendMessage(ROOM_ID!, codeBlock(await settledScreen()))
++      return
++    }
++    default: {
++      if (!/^[a-z][a-z0-9:_-]*$/i.test(head)) {
++        await sendMessage(ROOM_ID!, 'Not a command. `!help` lists them.')
++        return
++      }
++      const line = `/${head} ${rest.join(' ')}`.trim().replace(/[\r\n]+/g, ' ').slice(0, 500)
++      await tmux('send-keys', '-t', TMUX_SESSION, '-l', line)
++      await sleep(300)
++      await tmux('send-keys', '-t', TMUX_SESSION, 'Enter')
++      await sendMessage(ROOM_ID!, codeBlock(await settledScreen()))
++    }
++  }
++}
++
++// Dialogs in the terminal (selections, confirmations) don't reach Matrix:
++// if one stays on screen for ~10 s, post it once so it can be answered
++// with !key. Startup dialogs are answered by channel-accept within seconds.
++function startDialogWatch(): void {
++  if (!TMUX_BIN || !TMUX_SOCKET) return
++  let seen = ''     // dialog screen seen on the previous check
++  let posted = ''   // dialog screen already posted
++  setInterval(async () => {
++    let cur = ''
++    try {
++      const s = await screen()
++      if (/Enter to confirm|Esc to cancel/.test(s) && s.includes('❯')) cur = s
++    } catch { return }
++    if (cur && cur === seen && cur !== posted) {
++      posted = cur
++      await sendMessage(ROOM_ID!,
++        'Claude is waiting for a choice in the terminal:\n\n' + codeBlock(cur) +
++        '\n\nAnswer with `!key 1` (2, 3 …), `!key Down Enter`, or `!esc`.',
++      ).catch(() => {})
++    }
++    if (!cur) posted = ''
++    seen = cur
++  }, 5000)
++}
++
+ let txnCounter = Date.now()
+ function nextTxnId(): string {
+   return `cc-matrix-${txnCounter++}`
+@@ -107,7 +242,7 @@ async function sendMessage(
+   body: string,
+   relatesTo?: unknown,
+ ): Promise<string> {
+-  const content: Record<string, unknown> = { msgtype: 'm.text', body }
++  const content: Record<string, unknown> = { msgtype: 'm.text', body, ...formatted(body) }
+   if (relatesTo) content['m.relates_to'] = relatesTo
+   const res = await matrixFetch(
+     'PUT',
+@@ -132,7 +267,7 @@ async function editMessage(roomId: string, eventId: string, newBody: string): Pr
+     {
+       msgtype: 'm.text',
+       body: `* ${newBody}`,
+-      'm.new_content': { msgtype: 'm.text', body: newBody },
++      'm.new_content': { msgtype: 'm.text', body: newBody, ...formatted(newBody) },
+       'm.relates_to': { rel_type: 'm.replace', event_id: eventId },
+     },
+   )
+@@ -434,6 +569,7 @@ async function bootstrap(): Promise<void> {
+ }
+ 
+ await bootstrap()
++startDialogWatch()
+ 
+ // Main sync loop — long-poll for new events in the configured room
+ void (async () => {
+@@ -514,6 +650,16 @@ void (async () => {
+           continue
+         }
+ 
++        // "!" commands go to the terminal, not to Claude (not awaited: the
++        // sync loop must keep running, e.g. for an !esc while one waits)
++        if (msgtype === 'm.text' && body.trimStart().startsWith('!')) {
++          void sendReaction(ROOM_ID!, event.event_id, '⚙️').catch(() => {})
++          handleCommand(body.trim()).catch(err =>
++            sendMessage(ROOM_ID!, `Command failed: ${err instanceof Error ? err.message : err}`).catch(() => {}),
++          )
++          continue
++        }
++
+         // Download media files (images, etc.) and append local path to body
+         const mxcUrl = event.content.url
+         if ((msgtype === 'm.image' || msgtype === 'm.file') && mxcUrl) {
