@@ -284,7 +284,6 @@
     # Outbound-only crawler; nothing listens unless the web UI is enabled
     # (then add `tcp = [ 8080 ];` and a `sub`).
     port = 8080;
-    autoStart = false;
   };
 
   # --- Smart Home ---

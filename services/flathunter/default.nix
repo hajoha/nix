@@ -10,8 +10,8 @@ let
   flathunter = pkgs.callPackage ./package.nix { };
 
   # Non-secret configuration. This is rendered through a sops template below
-  # rather than pkgs.formats.yaml, because the apprise URL has to carry the
-  # Signal number and must not land in the world-readable Nix store.
+  # rather than pkgs.formats.yaml, because the apprise URL carries the Matrix
+  # bot's access token and must not land in the world-readable Nix store.
   settings = {
     verbose = false;
 
@@ -26,16 +26,31 @@ let
 
     # Configure the search on each portal in your browser, then paste the
     # result URL here. Sort by newest — most crawlers only read page 1.
+    # Criteria: >= 2 rooms; Berlin west <= 650 warm, Falkensee <= 700 cold.
     urls = [
-      # "https://www.wg-gesucht.de/wohnungen-in-Berlin.8.2.1.0.html?..."
-      # "https://www.immowelt.de/classified-search?distributionTypes=Rent&..."
-      # "https://www.kleinanzeigen.de/s-wohnung-mieten/berlin/..."
+      # ImmoScout24 saved searches (crawled via the mobile API, all pages)
+      # Falkensee, 5 km radius, <= 700 cold
+      "https://www.immobilienscout24.de/Suche/radius/wohnung-mieten?centerofsearchaddress=Havelland%20(Kreis);;;;;Falkensee;&numberofrooms=2.0-&price=-700.0&pricetype=rentpermonth&geocoordinates=52.56501;13.08367;5.0&saveSearchId=202118375&enteredFrom=saved_search"
+      # Charlottenburg-Wilmersdorf, Steglitz-Zehlendorf, Schöneberg; <= 650 warm
+      "https://www.immobilienscout24.de/Suche/de/berlin/berlin/wohnung-mieten?numberofrooms=2.0-&price=-650.0&pricetype=calculatedtotalrent&geocodes=1100000004,110000000702,1100000006&saveSearchId=202117828&enteredFrom=saved_search"
+      # Charlottenburg-Wilmersdorf; <= 650 warm
+      "https://www.immobilienscout24.de/Suche/de/berlin/berlin/charlottenburg-wilmersdorf/wohnung-mieten?numberofrooms=2.0-&price=-650.0&pricetype=calculatedtotalrent&saveSearchId=202117824&enteredFrom=saved_search"
+
+      # Similar searches
+      # ImmoScout24 Spandau (between Falkensee and Charlottenburg); <= 650 warm
+      "https://www.immobilienscout24.de/Suche/de/berlin/berlin/spandau/wohnung-mieten?numberofrooms=2.0-&price=-650.0&pricetype=calculatedtotalrent&sorting=2"
+      # ImmoScout24 around Falkensee, wider: 10 km (Dallgow, Brieselang, Schönwalde, Spandau)
+      "https://www.immobilienscout24.de/Suche/radius/wohnung-mieten?centerofsearchaddress=Havelland%20(Kreis);;;;;Falkensee;&numberofrooms=2.0-&price=-700.0&pricetype=rentpermonth&geocoordinates=52.56501;13.08367;10.0&sorting=2"
+      # WG-Gesucht, whole flats in Berlin, <= 650, >= 2 rooms
+      "https://www.wg-gesucht.de/wohnungen-in-Berlin.8.2.1.0.html?offer_filter=1&city_id=8&sort_order=0&noDeact=1&categories%5B%5D=2&rMax=650&rmMin=2"
+      # Kleinanzeigen Spandau, <= 650 (its room filter does not work: min_rooms below does that)
+      "https://www.kleinanzeigen.de/s-wohnung-mieten/spandau/preis::650/c203l3430"
     ];
 
+    # Applied to every URL above.
     filters = {
-      # min_rooms = 2;
-      # max_price = 1400;
-      # min_size = 45;
+      min_rooms = 2;
+      max_price = 700;
       excluded_titles = [
         "(?i)zwischenmiete"
         "(?i)tausch"
@@ -74,20 +89,20 @@ let
   configFile = config.sops.templates."config.yaml".path;
 in
 {
-  imports = [ ./signal.nix ];
-
   # 1. SOPS Configuration
-  # `signal-number` is declared in ./signal.nix
+  # matrix-url: the full apprise Matrix URL of the bot account and room, e.g.
+  #   matrixs://<access-token>@matrix.example.org/!roomid:example.org
+  #   matrixs://<bot-user>:<password>@matrix.example.org/#flats:example.org
+  # The bot account must be invited to (and have joined) the room.
   sops.defaultSopsFile = ./secrets.enc.yaml;
+  sops.secrets."matrix-url" = { };
 
   sops.templates."config.yaml" = {
     owner = "flathunter";
     content = builtins.toJSON (
       settings
       // {
-        apprise = [
-          "signal://127.0.0.1:9922/${config.sops.placeholder."signal-number"}"
-        ];
+        apprise = [ config.sops.placeholder."matrix-url" ];
       }
     );
   };
@@ -103,10 +118,7 @@ in
     description = "Flathunter rental listing bot";
     wantedBy = [ "multi-user.target" ];
     wants = [ "network-online.target" ];
-    after = [
-      "network-online.target"
-      "signal-webhook.service"
-    ];
+    after = [ "network-online.target" ];
 
     environment = {
       HOME = "/var/lib/flathunter";
