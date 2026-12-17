@@ -15,6 +15,22 @@ let
   images = lib.importJSON ./images.json;
   image = name: let i = images.${name}; in "${i.image}:${i.tag}@${i.digest}";
 
+  # For an oci-container that uses `--link=<linked>`, see the units below.
+  waitForContainer = linked: {
+    preStart = ''
+      n=0
+      until ${config.virtualisation.docker.package}/bin/docker inspect ${linked} >/dev/null 2>&1; do
+        n=$((n + 1))
+        if [ "$n" -ge 300 ]; then
+          echo "${linked} did not appear within 10 minutes" >&2
+          exit 1
+        fi
+        sleep 2
+      done
+    '';
+    serviceConfig.RestartSec = "10s";
+  };
+
   beetsWithPlugins = pkgs.python3Packages.beets.override {
     pluginOverrides = {
       chroma.enable = true; # AcoustID - not on by default
@@ -353,6 +369,14 @@ in
       };
     };
   };
+
+  # `--link=<other>` makes `docker run` fail outright while <other> does not
+  # exist yet, and `dependsOn` only orders the units: the linked unit counts
+  # as started while its image is still being pulled. Wait for the container,
+  # and space out restarts so systemd does not give up after one second
+  # (start-limit-hit, then nothing ever retries).
+  systemd.services.docker-grimmory = waitForContainer "grimmory-mariadb";
+  systemd.services.docker-profilarr = waitForContainer "profilarr-parser";
 
   systemd.services.pg-vacuum = {
     script = "${pkgs.postgresql}/bin/psql -d bitmagnet -c 'VACUUM FULL ANALYZE;'";
