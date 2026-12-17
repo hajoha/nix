@@ -90,6 +90,18 @@ stdenvNoCC.mkDerivation {
 
   nativeBuildInputs = [ makeWrapper ];
 
+  # ImmoScout URLs that pick several districts carry them as ?geocodes=<ids>
+  # next to the /de/berlin/berlin path; upstream passes both to
+  # ImmoscoutQuery and dies with "got multiple values for keyword argument
+  # 'geocodes'". Let the query value win (the mobile API takes the ids).
+  postPatch = ''
+    substituteInPlace flathunter/crawler/immobilienscout.py \
+      --replace-fail '        return ImmoscoutQuery(' '        geocodes = query_params.pop("geocodes", geocodes)
+            if isinstance(geocodes, list):
+                geocodes = ",".join(geocodes)
+            return ImmoscoutQuery('
+  '';
+
   dontBuild = true;
 
   installPhase = ''

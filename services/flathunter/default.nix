@@ -31,7 +31,7 @@ let
       # ImmoScout24 saved searches (crawled via the mobile API, all pages)
       # Falkensee, 5 km radius, <= 700 cold
       "https://www.immobilienscout24.de/Suche/radius/wohnung-mieten?centerofsearchaddress=Havelland%20(Kreis);;;;;Falkensee;&numberofrooms=2.0-&price=-700.0&pricetype=rentpermonth&geocoordinates=52.56501;13.08367;5.0&saveSearchId=202118375&enteredFrom=saved_search"
-      # Charlottenburg-Wilmersdorf, Steglitz-Zehlendorf, Schöneberg; <= 650 warm
+      # Charlottenburg-Wilmersdorf, Steglitz-Zehlendorf, Friedenau; <= 650 warm
       "https://www.immobilienscout24.de/Suche/de/berlin/berlin/wohnung-mieten?numberofrooms=2.0-&price=-650.0&pricetype=calculatedtotalrent&geocodes=1100000004,110000000702,1100000006&saveSearchId=202117828&enteredFrom=saved_search"
       # Charlottenburg-Wilmersdorf; <= 650 warm
       "https://www.immobilienscout24.de/Suche/de/berlin/berlin/charlottenburg-wilmersdorf/wohnung-mieten?numberofrooms=2.0-&price=-650.0&pricetype=calculatedtotalrent&saveSearchId=202117824&enteredFrom=saved_search"
