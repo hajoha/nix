@@ -226,6 +226,8 @@ let
   };
 in
 {
+  imports = [ ./grimmory.nix ];
+
   # In an nspawn container /run/host is read-only. The upstream unit uses
   # RootDirectory= with BindPaths=/run, so systemd tries to stage os-release
   # in /run/host and fails (status=226/NAMESPACE). Run without the private
@@ -375,7 +377,6 @@ in
   # as started while its image is still being pulled. Wait for the container,
   # and space out restarts so systemd does not give up after one second
   # (start-limit-hit, then nothing ever retries).
-  systemd.services.docker-grimmory = waitForContainer "grimmory-mariadb";
   systemd.services.docker-profilarr = waitForContainer "profilarr-parser";
 
   systemd.services.pg-vacuum = {
@@ -389,6 +390,7 @@ in
   systemd.tmpfiles.rules = [
     "d /data/media/.state/grimmory 0755 root root -"
     "d /data/media/.state/grimmory/data 0755 1000 169 -"
+    # the old Docker MariaDB's datadir, kept as a backup (see ./grimmory.nix)
     "d /data/media/.state/grimmory/mariadb 0755 root root -"
     "d /data/media/.state/bindery 0755 root root -"
     "d /data/media/.state/bindery/config 0755 1000 1000 -"
@@ -449,19 +451,9 @@ in
       owner = "root";
     };
 
-    # NEW: add grimmory_db_password to secrets.enc.yaml
+    # Grimmory's MariaDB user (./grimmory.nix)
     secrets.grimmory_db_password = { };
     templates = {
-      # Env file consumed by the grimmory app container
-      "grimmory.env".content = ''
-        DATABASE_PASSWORD=${config.sops.placeholder.grimmory_db_password}
-      '';
-      # Env file consumed by the mariadb container
-      "grimmory-db.env".content = ''
-        MYSQL_PASSWORD=${config.sops.placeholder.grimmory_db_password}
-        MYSQL_ROOT_PASSWORD=${config.sops.placeholder.grimmory_db_password}
-      '';
-
       "seerr.env".content = ''
         OIDC_CLIENT_SECRET=${config.sops.placeholder.oidc_client_secret}
       '';
@@ -509,56 +501,7 @@ in
 
       #   };
 
-      # --- Books: library / reading layer (replaces autocaliweb) ---
-      grimmory-mariadb = {
-        image = image "grimmory-mariadb";
-        autoStart = true;
-        environment = {
-          PUID = "1000";
-          PGID = "1000";
-          TZ = "Etc/UTC";
-          MYSQL_DATABASE = "grimmory";
-          MYSQL_USER = "grimmory";
-        };
-        environmentFiles = [
-          config.sops.templates."grimmory-db.env".path
-        ];
-        volumes = [
-          "/data/media/.state/grimmory/mariadb:/config"
-        ];
-      };
-
-      grimmory = {
-        image = image "grimmory";
-        autoStart = true;
-        ports = [
-          "6060:6060" # Web UI / OPDS / KOReader & Kobo sync
-        ];
-        environment = {
-          USER_ID = "1000";
-          GROUP_ID = "169"; # see permissions note below
-          TZ = "Etc/UTC";
-          DATABASE_URL = "jdbc:mariadb://grimmory-mariadb:3306/grimmory";
-          DATABASE_USERNAME = "grimmory"; # was DB_USER
-          # sso.<domain> resolves to nix-nginx (10.60.1.17) at home; Grimmory's
-          # SSRF filter refuses private addresses for the OIDC provider unless
-          # this is set. OIDC itself is set up in Grimmory's admin UI (public
-          # client "grimmory", inventory/oidc.nix).
-          OIDC_ALLOW_UNSAFE_HOSTS = "true";
-        };
-        environmentFiles = [
-          config.sops.templates."grimmory.env".path
-        ];
-        volumes = [
-          "/data/media/.state/grimmory/data:/app/data"
-          "/data/media/library/books:/books"
-          "/data/media/downloads/bookdrop:/bookdrop"
-        ];
-        dependsOn = [ "grimmory-mariadb" ];
-        extraOptions = [
-          "--link=grimmory-mariadb:grimmory-mariadb"
-        ];
-      };
+      # --- Books: library / reading layer: Grimmory, native (./grimmory.nix) ---
 
       # # --- Books: acquisition layer (replaces shelfmark) ---
       # bindery = {

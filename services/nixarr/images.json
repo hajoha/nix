@@ -4,16 +4,6 @@
     "tag": "3.4.0",
     "digest": "sha256:56e116d4b82d47b938ba0abdcc8af90cf66a9fe1e798d78edf46a4add847aed1"
   },
-  "grimmory": {
-    "image": "ghcr.io/grimmory-tools/grimmory",
-    "tag": "v3.5.1",
-    "digest": "sha256:678d8e8af92f3587d4cfae28ffbe44854105ea56fed6b9590fc56b454f512585"
-  },
-  "grimmory-mariadb": {
-    "image": "lscr.io/linuxserver/mariadb",
-    "tag": "latest",
-    "digest": "sha256:08fcb764d2d2dd85d72d6a0d7f6e9dea6587333350f7e9b6234d20de99a4a105"
-  },
   "profilarr": {
     "image": "ghcr.io/dictionarry-hub/profilarr",
     "tag": "latest",
