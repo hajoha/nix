@@ -185,6 +185,23 @@
           meta.description = "Pin OCI container images to their current digests";
         };
 
+        # Pin the Music Assistant release wheel (app_secrets.json) to the
+        # version nixpkgs builds; see flake/update-ma-wheel.sh.
+        update-ma-wheel = {
+          type = "app";
+          program = lib.getExe (
+            pkgs.writeShellApplication {
+              name = "update-ma-wheel";
+              runtimeInputs = with pkgs; [
+                jq
+                git
+              ];
+              text = builtins.readFile ./flake/update-ma-wheel.sh;
+            }
+          );
+          meta.description = "Pin the Music Assistant wheel to the nixpkgs version";
+        };
+
         # Re-encrypt every sops file to the current .sops.yaml recipients AND a
         # fresh data key. updatekeys alone keeps the old data key, so old
         # ciphertexts in git history (e.g. to classic X25519 keys) would still

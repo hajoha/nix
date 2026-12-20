@@ -1,4 +1,4 @@
-# Every Monday: `nix flake update` as a PR. The homelab host gets the PR
+# Every Monday: `nix flake update` (+ the Music Assistant wheel pin) as a PR. The homelab host gets the PR
 # webhook and comments the deploy preview (versions, CVEs); merging it
 # deploys it (hosts/homelab/ci.nix). This job runs on GitHub's machines and
 # only touches the repo.
@@ -23,9 +23,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: DeterminateSystems/nix-installer-action@main
-      - uses: DeterminateSystems/update-flake-lock@main
+      - name: nix flake update
+        run: nix flake update
+      # music-assistant moved? pin the matching release wheel (services/hass)
+      - name: update-ma-wheel
+        run: nix run .#update-ma-wheel
+      - uses: peter-evans/create-pull-request@v7
         with:
           branch: update-flake-lock
-          pr-title: "flake.lock: update"
-          pr-labels: dependencies
-          commit-msg: "flake.lock: update"
+          title: "flake.lock: update"
+          labels: dependencies
+          commit-message: "flake.lock: update"
+          body: "`nix flake update` (+ `nix run .#update-ma-wheel`), weekly."

@@ -48,7 +48,8 @@ network path from the service VLAN to the host. The host fetches the repo
 and asks the GitHub API itself, and never builds PRs from forks.
 
 - **Every Monday** `update-flake-lock.yaml` (on GitHub's machines) runs
-  `nix flake update` and opens or refreshes the PR "flake.lock: update".
+  `nix flake update` + `nix run .#update-ma-wheel` and opens or refreshes
+  the PR "flake.lock: update".
 - **Every PR** from a branch of this repo into `main` (opened / pushed to):
   `homelab-preview@<pr>` builds the PR's system and comments (one comment,
   updated on every push)

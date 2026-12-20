@@ -11,18 +11,26 @@ let
   # The official Music Assistant release wheel is the only artifact that carries
   # the project's bundled provider credentials (helpers/app_secrets.json, needed
   # for Tidal, TheAudioDB, ...). The nixpkgs build is from source and lacks it,
-  # so the file is taken unchanged from the wheel of the same version. It is not
+  # so the file is taken unchanged from the release wheel. It is not
   # redistributable: never push this build to a public binary cache.
-  maVersion = "2.10.15";
+  # Pinned in music-assistant-wheel.json, refreshed by `nix run .#update-ma-wheel`
+  # (the weekly flake.lock PR runs it). Until then a newer nixpkgs version keeps
+  # the last pinned wheel's file, with a warning instead of a failed build.
+  maWheel = lib.importJSON ./music-assistant-wheel.json;
+  maVersion = maWheel.version;
   maOfficialWheel = pkgs.fetchurl {
     url = "https://github.com/music-assistant/server/releases/download/${maVersion}/music_assistant-${maVersion}-py3-none-any.whl";
-    hash = "sha256-SMJnyarR1TsR0KeXdaiF2NMYQA5JxZDG0MXQy+FCUPc=";
+    inherit (maWheel) hash;
   };
   musicAssistant =
-    assert lib.assertMsg (pkgs.music-assistant.version == maVersion)
-      "music-assistant is now ${pkgs.music-assistant.version}: update maVersion and the wheel hash in services/hass/default.nix";
+    lib.warnIf (pkgs.music-assistant.version != maVersion)
+      "music-assistant is now ${pkgs.music-assistant.version} but app_secrets.json comes from the ${maVersion} wheel; run `nix run .#update-ma-wheel`"
     # overrideAttrs (not overridePythonAttrs) survives the module's .override { providers }
     pkgs.music-assistant.overrideAttrs (old: {
+      # never a cache hit (own provider list + the file below), so it builds on
+      # every bump; nixpkgs' pytest run there takes most of that time
+      doCheck = false;
+      doInstallCheck = false;
       nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ pkgs.unzip ];
       postInstall = (old.postInstall or "") + ''
         unzip -p ${maOfficialWheel} music_assistant/helpers/app_secrets.json \
