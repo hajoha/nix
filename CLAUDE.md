@@ -57,6 +57,11 @@ nix shell nixpkgs#sops nixpkgs#jq -c bash -c 'f=services/claude/secrets.enc.yaml
 # then `!admin users issue-token claude <password>` -> paste the token here
 nix shell nixpkgs#sops -c bash -c 'read -rsp "@claude access token: " t; echo; sops set services/claude/secrets.enc.yaml "[\"matrix-token\"]" "\"$t\"" && echo done'
 
+# TREK MCP token for the bot, no TREK UI: a random "trek_…" token goes to
+# services/claude (trek-token), its sha256 to services/trek (mcp-token-hash);
+# trek-mcp-setup registers it in TREK's DB. Rerun to rotate.
+nix shell nixpkgs#sops nixpkgs#openssl -c bash -c 't="trek_$(openssl rand -hex 24)"; h=$(printf %s "$t" | sha256sum | cut -d" " -f1); sops set services/claude/secrets.enc.yaml "[\"trek-token\"]" "\"$t\"" && sops set services/trek/secrets.enc.yaml "[\"mcp-token-hash\"]" "\"$h\"" && echo done'
+
 # replace the Claude token (e.g. after "401 OAuth access token is invalid")
 nix shell nixpkgs#sops -c bash -c 'read -rsp "CLAUDE_CODE_OAUTH_TOKEN: " t; echo; t=$(printf %s "$t" | tr -d "[:space:]"); [[ $t == sk-ant-oat01-* ]] || { echo "does not look like a setup-token (sk-ant-oat01-…)"; exit 1; }; echo "length ${#t}"; sops set services/claude/secrets.enc.yaml "[\"vars\"][\"claude\"][\"CLAUDE_CODE_OAUTH_TOKEN\"]" "\"$t\"" && echo done'
 ```

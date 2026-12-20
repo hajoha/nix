@@ -1,0 +1,17 @@
+{
+  "name": "@openbnb/mcp-server-airbnb",
+  "version": "0.4.0",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "mcp-server-airbnb": "dist/index.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "cheerio": "^1.0.0",
+    "robots-parser": "^3.0.1"
+  }
+}

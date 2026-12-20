@@ -19,6 +19,17 @@
 #              one resumed session per room, any number of rooms, no prompts
 #              (--dangerously-skip-permissions). In the chat: !new, !stop, !help.
 #
+# Browser: headless Chromium (Playwright's build from nixpkgs, no Firefox/WebKit)
+# through the Playwright MCP server (`playwright`, user scope / --mcp-config; profile with
+# logins in /var/lib/claude/browser, screenshots etc. in workspace/playwright),
+# and for scripts: Python `playwright` (python3 on PATH), PLAYWRIGHT_BROWSERS_PATH
+# set. npm's playwright only works in the same version as nixpkgs' driver.
+#
+# Travel assistant (./travel): MCP servers kiwi, airbnb; skills fli-flights
+# (Google Flights CLI), google-flights, google-hotels (agent-browser) and
+# travel-basics (transit/ÖPNV, weather, currency). Channel mode only for the
+# skills (installed by the start script), MCP servers in both modes.
+#
 # Either way rooms must be unencrypted (no E2EE support), and Claude runs as
 # the unprivileged user `claude`: it can do what that user can inside this
 # container (its home, the workspace, outbound network to the public internet
@@ -36,6 +47,10 @@
 #                   (services/matrix): `!admin users create claude` (prints
 #                   a password), then `!admin users issue-token claude <pw>`
 #   matrix-allowed  "@you:hackler.io,…"  who may talk to it / invite it
+#   trek-token      static TREK MCP token ("trek_…"), made with its sha256 in
+#                   services/trek by the one-liner in CLAUDE.md; TREK
+#                   registers it itself (trek-mcp-setup). "later" = no TREK.
+#                   Acts as `mcpUser` in services/trek.
 #   vars.claude.CLAUDE_CODE_OAUTH_TOKEN   from `claude setup-token` (uses your
 #                   Claude subscription). For an API key instead, change the
 #                   var below to ANTHROPIC_API_KEY.
@@ -49,12 +64,13 @@ let
   inherit (config.homelab) nodes domain;
   self = nodes.nix-claude;
   matrix = nodes.nix-matrix;
+  trek = nodes.nix-trek;
 
   # "channel" or "bridge", see above
   mode = "channel";
   # channel mode: the room's internal ID (Element: Room settings → Advanced),
   # e.g. "!AbCdEf:hackler.io". Invite @claude:hackler.io there.
-  channelRoom = "!tziIMREu5YPwZLnWsA1P8vGCdHLBENuton1abVUT6ek";
+  channelRoom = "!swHLTznCnHq5n-tcVgE83l8_e63kRbUfuyCrJjnnVw0";
 
   home = "/var/lib/claude";
   workdir = "${home}/workspace";
@@ -62,6 +78,39 @@ let
   claude = lib.getExe pkgs.claude-code;
   unit = if mode == "channel" then "claude-channel" else "claude-matrix";
   envFile = config.sops.templates."claude.env".path;
+
+  # Chromium for Playwright, nothing else (the default bundle adds Firefox and
+  # WebKit). Must come from the same playwright-driver as the Python/MCP side.
+  browsers = pkgs.playwright-driver.browsers.override {
+    withFirefox = false;
+    withWebkit = false;
+  };
+  # its wrapper --set's PLAYWRIGHT_BROWSERS_PATH from playwright-driver.browsers
+  playwrightMcp = pkgs.playwright-mcp.override {
+    playwright-driver = pkgs.playwright-driver // {
+      inherit browsers;
+    };
+  };
+  # Claude Code starts it from ~/.claude.json (channel) / --mcp-config (bridge)
+  playwrightServer = {
+    command = lib.getExe playwrightMcp;
+    args = [
+      "--headless"
+      "--browser"
+      "chromium"
+      # the container is the sandbox; Chromium's own needs user namespaces
+      "--no-sandbox"
+      "--output-dir"
+      "${workdir}/playwright"
+    ];
+    # persistent profile: cookies/logins survive restarts. Via the env var,
+    # not --user-data-dir: nixpkgs' wrapper turns on isolated mode unless
+    # this var is set, and isolated + --user-data-dir refuses to start.
+    env.PLAYWRIGHT_MCP_USER_DATA_DIR = "${home}/browser";
+  };
+
+  # flights/hotels/Airbnb/transit/weather MCP servers + skills, see ./travel
+  travel = import ./travel { inherit lib pkgs browsers; };
 
   # What Claude's Bash tool finds on PATH
   tools = with pkgs; [
@@ -85,12 +134,13 @@ let
     jq
     curl
     wget
-    python3
+    (python3.withPackages (p: [ p.playwright ])) # uses `browsers` (common env)
     nodejs
     config.systemd.package # systemctl --user / journalctl --user (lingering below)
-  ];
+  ]
+  ++ travel.tools;
 
-  environmentPrompt = ''
+  environmentPrompt = travel.prompt + ''
     You run in an isolated NixOS container (homelab, nix-claude) as the
     unprivileged user `claude`, without sudo. Your working directory is
     ${workdir}; keep files there. You cannot install packages (/nix/store is
@@ -103,12 +153,29 @@ let
     `systemctl --user daemon-reload && systemctl --user enable --now <name>`.
     These survive restarts and reboots (lingering is on). Logs:
     `journalctl --user -u <name>`.
+    Web browsing: use the `playwright` MCP tools (headless Chromium, the
+    profile with logins persists). For scripts use Python's `playwright`
+    (sync_api, chromium, headless); browsers are preinstalled via
+    PLAYWRIGHT_BROWSERS_PATH, never run `playwright install`.
   '';
 
   common = {
     HOME = home;
     # the Nix store copy can't update itself
     DISABLE_AUTOUPDATER = "1";
+    PLAYWRIGHT_BROWSERS_PATH = "${browsers}";
+    PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
+    # Playwright's Chromium ships an empty font config: text in screenshots
+    # would be boxes (its wrapper only --set-default's this)
+    FONTCONFIG_FILE = "${
+      pkgs.makeFontsConf {
+        fontDirectories = with pkgs; [
+          dejavu_fonts
+          liberation_ttf
+          noto-fonts-color-emoji
+        ];
+      }
+    }";
   };
 
   hardening = {
@@ -151,6 +218,14 @@ let
   mcpJson = pkgs.writeText "mcp.json" (
     builtins.toJSON { mcpServers.matrix.command = "${channelServer}"; }
   );
+  # TREK's MCP endpoint, straight to the container (plain HTTP, no Host or
+  # Origin check on /mcp; not via nix-nginx, which lets 10.60/16 into the
+  # LAN-only vhosts). The token is added at start from the sops env file.
+  trekMcpUrl = "${trek.addr}/mcp";
+
+  bridgeMcpJson = pkgs.writeText "mcp.json" (
+    builtins.toJSON { mcpServers = { playwright = playwrightServer; } // travel.mcpServers; }
+  );
 
   channelPrompt = ''
     You are reached over Matrix through the `matrix` channel, usually from a
@@ -173,7 +248,7 @@ let
     # the channel is registered in the workspace's .mcp.json, and --continue
     # and the trust entry are per directory too (tmux starts in $HOME)
     cd ${workdir} || exit 1
-    unset MATRIX_TOKEN MATRIX_ALLOWED
+    unset MATRIX_TOKEN MATRIX_ALLOWED TREK_MCP_TOKEN
     export XDG_RUNTIME_DIR=/run/user/$(id -u)
     export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
     cont=
@@ -216,7 +291,7 @@ let
         pkgs.jq
       ]
     }
-    install -d -m 700 ${channelState} ${workdir} ${workdir}/.claude
+    install -d -m 700 ${channelState} ${workdir} ${workdir}/.claude ${home}/browser
     install -m 644 ${mcpJson} ${workdir}/.mcp.json
     # use the matrix server from .mcp.json without asking; merged, so rules
     # saved via "Yes, and don't ask again" in this file survive restarts
@@ -238,6 +313,26 @@ let
     [ -s "$f" ] || echo '{}' > "$f"
     jq --arg w ${workdir} '.hasCompletedOnboarding = true | .projects[$w].hasTrustDialogAccepted = true' \
       "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+    # playwright as a user-scope server: no project-.mcp.json consent dialog
+    # (a second server there turns it into a multi-select channel-accept
+    # doesn't know)
+    jq --argjson s ${
+      lib.escapeShellArg (builtins.toJSON ({ playwright = playwrightServer; } // travel.mcpServers))
+    } \
+      '.mcpServers = ((.mcpServers // {}) + $s)' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+    # skills (travel): managed ones replaced, Claude's own left alone
+    sk=${home}/.claude/skills
+    install -d -m 700 "$sk"
+    ${travel.installSkills}
+    # TREK (user scope too); "later"/empty token = not configured
+    if [[ ''${TREK_MCP_TOKEN:-later} == trek_* ]]; then
+      jq --arg u ${trekMcpUrl} --arg t "$TREK_MCP_TOKEN" \
+        '.mcpServers.trek = {type: "http", url: $u, headers: {Authorization: ("Bearer " + $t)}}' \
+        "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+    else
+      jq 'del(.mcpServers.trek)' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+    fi
+    chmod 600 "$f"
   '';
 
   channelAccept = pkgs.writeShellApplication {
@@ -304,6 +399,7 @@ in
   sops.secrets = {
     matrix-token.restartUnits = [ "${unit}.service" ];
     matrix-allowed.restartUnits = [ "${unit}.service" ];
+    trek-token.restartUnits = [ "${unit}.service" ];
   };
 
   homelab.sopsEnv.claude = {
@@ -312,6 +408,7 @@ in
     extra = {
       MATRIX_TOKEN = config.sops.placeholder.matrix-token;
       MATRIX_ALLOWED = config.sops.placeholder.matrix-allowed;
+      TREK_MCP_TOKEN = config.sops.placeholder.trek-token;
     };
     owner = "claude";
     restartUnits = [ "${unit}.service" ];
@@ -339,6 +436,7 @@ in
             ${environmentPrompt}
           '';
           CLAUDE_TIMEOUT = toString (30 * 60);
+          CLAUDE_MCP_CONFIG = "${bridgeMcpJson}";
           BRIDGE_STATE = "${home}/bridge";
           HEALTH_PORT = toString self.port;
         };
@@ -352,6 +450,7 @@ in
           StateDirectory = [
             "claude"
             "claude/bridge"
+            "claude/browser"
           ];
           StateDirectoryMode = "0700";
           KillMode = "mixed"; # SIGTERM the bridge, then clean up running claude calls
@@ -406,7 +505,7 @@ in
 
   # Public internet only: no new outbound connections to private, CGNAT
   # (NetBird) or link-local ranges, for every user in the container, except
-  # the homeserver's API port. Replies (monitoring probe on the health port)
+  # the homeserver's API port and TREK (its MCP endpoint). Replies (monitoring probe on the health port)
   # still go out. DNS is public (inventory `dns`), adguard is unreachable on
   # purpose.
   networking.firewall.extraCommands =
@@ -432,7 +531,10 @@ in
       '';
     in
     chain "iptables"
-      "iptables -A claude-egress -p tcp -d ${matrix.ip} --dport ${toString matrix.port} -j RETURN"
+      ''
+        iptables -A claude-egress -p tcp -d ${matrix.ip} --dport ${toString matrix.port} -j RETURN
+        iptables -A claude-egress -p tcp -d ${trek.ip} --dport ${toString trek.port} -j RETURN
+      ''
       blocked4
     + lib.optionalString config.networking.enableIPv6 (chain "ip6tables" "" blocked6);
 

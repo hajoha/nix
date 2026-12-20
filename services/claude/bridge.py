@@ -44,6 +44,7 @@ STATE_DIR = os.environ["BRIDGE_STATE"]
 HEALTH_PORT = int(os.environ["HEALTH_PORT"])
 TIMEOUT = int(os.environ.get("CLAUDE_TIMEOUT", "1800"))
 APPEND_PROMPT = os.environ.get("CLAUDE_APPEND_PROMPT", "")
+MCP_CONFIG = os.environ.get("CLAUDE_MCP_CONFIG", "")
 CHUNK = 20000  # events are capped at 64 KiB
 
 HELP = (
@@ -238,6 +239,8 @@ class Chat:
         cmd = [CLAUDE, "-p", "--output-format", "json", "--dangerously-skip-permissions"]
         if APPEND_PROMPT:
             cmd += ["--append-system-prompt", APPEND_PROMPT]
+        if MCP_CONFIG:
+            cmd += ["--mcp-config", MCP_CONFIG]
         if session:
             cmd += ["--resume", session]
 
