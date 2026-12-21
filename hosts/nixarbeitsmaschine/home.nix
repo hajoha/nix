@@ -25,4 +25,17 @@
   programs.home-manager = {
     enable = true;
   };
+
+  # flatpak comes from Nix here (modules/home/programs/cli.nix), so the
+  # distro's /etc/profile.d/flatpak.sh that adds its exports is missing:
+  # .desktop files for launchers (wofi) and the `org.foo.Bar` wrappers on PATH.
+  # (NixOS hosts get this from services.flatpak.enable.)
+  xdg.systemDirs.data = [
+    "${config.xdg.dataHome}/flatpak/exports/share"
+    "/var/lib/flatpak/exports/share"
+  ];
+  home.sessionPath = [
+    "${config.xdg.dataHome}/flatpak/exports/bin"
+    "/var/lib/flatpak/exports/bin"
+  ];
 }
