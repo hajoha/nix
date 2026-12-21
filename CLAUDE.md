@@ -66,6 +66,17 @@ nix shell nixpkgs#sops nixpkgs#openssl -c bash -c 't="trek_$(openssl rand -hex 2
 nix shell nixpkgs#sops -c bash -c 'read -rsp "CLAUDE_CODE_OAUTH_TOKEN: " t; echo; t=$(printf %s "$t" | tr -d "[:space:]"); [[ $t == sk-ant-oat01-* ]] || { echo "does not look like a setup-token (sk-ant-oat01-…)"; exit 1; }; echo "length ${#t}"; sops set services/claude/secrets.enc.yaml "[\"vars\"][\"claude\"][\"CLAUDE_CODE_OAUTH_TOKEN\"]" "\"$t\"" && echo done'
 ```
 
+### KitchenOwl (services/kitchenowl)
+
+```bash
+nix run .#new-node-key nix-kitchenowl
+# JWT key, Keycloak client secret (key = client ID), DB password: all random
+nix shell nixpkgs#sops nixpkgs#jq nixpkgs#openssl -c bash -c 'd=services/kitchenowl; for x in "secrets jwt-secret" "oidc kitchenowl" "postgres password"; do set -- $x; f=$d/$1.enc.yaml; [ ! -e $f ] || { echo "$f exists"; continue; }; jq -n --arg k "$2" --arg s "$(openssl rand -hex 32)" "{(\$k):\$s}" | sops encrypt --filename-override $f /dev/stdin > $f.tmp && mv $f.tmp $f && git add $f && echo "$f done"; done'
+```
+
+The bot's MCP token needs no secret: log in to KitchenOwl once (as
+`mcpUser` in services/kitchenowl), kitchenowl-mcp-setup does the rest.
+
 Bootstrap order (admin account before Keycloak login) is in the header of
 services/matrix/default.nix.
 

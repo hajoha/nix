@@ -500,6 +500,15 @@ in
           locations."/" = proxy nodes.nix-trek.addr "";
         };
 
+        "${nodes.nix-kitchenowl.fqdn}" = vhost {
+          extraConfig = ''
+            client_max_body_size 32M; # recipe photos (the app's own limit)
+          '';
+          locations."/" = proxy nodes.nix-kitchenowl.addr "";
+          # MCP is for the Claude bot only, which talks to the container
+          locations."/mcp".return = "404";
+        };
+
         # --- Home Assistant + add-ons ---
         "${nodes.nix-homeassistant.fqdn}" = vhost {
           lan = true;

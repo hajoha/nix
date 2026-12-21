@@ -81,6 +81,14 @@
     redirects = [ "/api/auth/oidc/callback" ];
     groups = [ "trek-admins" ];
   };
+  # Web app + the mobile apps (custom scheme); client_secret_post
+  kitchenowl = {
+    node = "nix-kitchenowl";
+    redirects = [
+      "/signin/redirect"
+      "kitchenowl:/signin/redirect"
+    ];
+  };
   # Dashboard + `netbird up` / netbird-ui (local PKCE callback ports).
   netbird = {
     node = "nix-netbird";

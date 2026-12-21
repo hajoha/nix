@@ -51,6 +51,8 @@
 #                   services/trek by the one-liner in CLAUDE.md; TREK
 #                   registers it itself (trek-mcp-setup). "later" = no TREK.
 #                   Acts as `mcpUser` in services/trek.
+#   (KitchenOwl's MCP token is no sops secret: KitchenOwl mints it itself and
+#   the host hands it over, see `kitchenowlToken` below and services/kitchenowl)
 #   vars.claude.CLAUDE_CODE_OAUTH_TOKEN   from `claude setup-token` (uses your
 #                   Claude subscription). For an API key instead, change the
 #                   var below to ANTHROPIC_API_KEY.
@@ -65,6 +67,7 @@ let
   self = nodes.nix-claude;
   matrix = nodes.nix-matrix;
   trek = nodes.nix-trek;
+  kitchenowl = nodes.nix-kitchenowl;
 
   # "channel" or "bridge", see above
   mode = "channel";
@@ -157,6 +160,9 @@ let
     profile with logins persists). For scripts use Python's `playwright`
     (sync_api, chromium, headless); browsers are preinstalled via
     PLAYWRIGHT_BROWSERS_PATH, never run `playwright install`.
+    Groceries, recipes, meal plan and shared household expenses: the
+    `kitchenowl` MCP tools (Johann's KitchenOwl; add to the shopping list
+    when asked, recipes can be imported from a URL with scrape_recipe).
   '';
 
   common = {
@@ -222,6 +228,20 @@ let
   # Origin check on /mcp; not via nix-nginx, which lets 10.60/16 into the
   # LAN-only vhosts). The token is added at start from the sops env file.
   trekMcpUrl = "${trek.addr}/mcp";
+  # KitchenOwl's built-in MCP server, also straight to the container. Its
+  # token (a long-lived KitchenOwl JWT, minted by kitchenowl-mcp-setup there)
+  # arrives through a read-only, root-only bind mount from the host
+  # (hosts/homelab/containers.nix); copied for `claude` on every start.
+  kitchenowlMcpUrl = "${kitchenowl.addr}/mcp";
+  kitchenowlHandoff = "/run/kitchenowl-handoff/kitchenowl-token";
+  kitchenowlToken = "/run/claude-tmux/kitchenowl-token";
+  kitchenowlTokenCopy = pkgs.writeShellScript "claude-kitchenowl-token" ''
+    if [ -s ${kitchenowlHandoff} ]; then
+      ${pkgs.coreutils}/bin/install -o claude -g claude -m 400 ${kitchenowlHandoff} ${kitchenowlToken}
+    else
+      ${pkgs.coreutils}/bin/rm -f ${kitchenowlToken}
+    fi
+  '';
 
   bridgeMcpJson = pkgs.writeText "mcp.json" (
     builtins.toJSON { mcpServers = { playwright = playwrightServer; } // travel.mcpServers; }
@@ -331,6 +351,14 @@ let
         "$f" > "$f.tmp" && mv "$f.tmp" "$f"
     else
       jq 'del(.mcpServers.trek)' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+    fi
+    # KitchenOwl: only once it has handed over a token
+    if [ -s ${kitchenowlToken} ]; then
+      jq --arg u ${kitchenowlMcpUrl} --rawfile t ${kitchenowlToken} \
+        '.mcpServers.kitchenowl = {type: "http", url: $u, headers: {Authorization: ("Bearer " + $t)}}' \
+        "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+    else
+      jq 'del(.mcpServers.kitchenowl)' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
     fi
     chmod 600 "$f"
   '';
@@ -476,7 +504,11 @@ in
           StateDirectoryMode = "0700";
           RuntimeDirectory = "claude-tmux";
           RuntimeDirectoryMode = "0700";
-          ExecStartPre = "${channelPrepare}";
+          # "+": as root, the handed-over token is root-only
+          ExecStartPre = [
+            "+${kitchenowlTokenCopy}"
+            "${channelPrepare}"
+          ];
           # Claude exits -> session ends -> tmux server exits -> restart
           ExecStart = "${tmux} new-session -d -s claude -x 200 -y 50 ${channelSession}";
           # in the background: answering the dialogs can take a while and
@@ -486,6 +518,15 @@ in
           ''}";
           ExecStop = "-${tmux} kill-server"; # nothing left to stop is fine
           TimeoutStartSec = 180;
+        };
+      };
+
+      # a new KitchenOwl token (first login, rotation) -> pick it up
+      claude-kitchenowl-token = {
+        description = "Restart the Claude session for a new KitchenOwl token";
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "${config.systemd.package}/bin/systemctl try-restart ${unit}.service";
         };
       };
 
@@ -503,9 +544,14 @@ in
     })
   ];
 
+  systemd.paths.claude-kitchenowl-token = lib.mkIf (mode == "channel") {
+    wantedBy = [ "paths.target" ];
+    pathConfig.PathChanged = kitchenowlHandoff;
+  };
+
   # Public internet only: no new outbound connections to private, CGNAT
   # (NetBird) or link-local ranges, for every user in the container, except
-  # the homeserver's API port and TREK (its MCP endpoint). Replies (monitoring probe on the health port)
+  # the homeserver's API port, TREK and KitchenOwl (their MCP endpoints). Replies (monitoring probe on the health port)
   # still go out. DNS is public (inventory `dns`), adguard is unreachable on
   # purpose.
   networking.firewall.extraCommands =
@@ -534,6 +580,7 @@ in
       ''
         iptables -A claude-egress -p tcp -d ${matrix.ip} --dport ${toString matrix.port} -j RETURN
         iptables -A claude-egress -p tcp -d ${trek.ip} --dport ${toString trek.port} -j RETURN
+        iptables -A claude-egress -p tcp -d ${kitchenowl.ip} --dport ${toString kitchenowl.port} -j RETURN
       ''
       blocked4
     + lib.optionalString config.networking.enableIPv6 (chain "ip6tables" "" blocked6);

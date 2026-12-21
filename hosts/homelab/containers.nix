@@ -12,6 +12,9 @@
 }:
 let
   dataVolumes = import ./data-volumes.nix;
+  # nix-kitchenowl writes the Claude bot's MCP token here, nix-claude reads
+  # it (bind mounts below; root-only on all three sides)
+  kitchenowlHandoff = "/var/lib/homelab/kitchenowl-claude";
 
   dri = {
     allowedDevices = [
@@ -27,6 +30,8 @@ let
   };
 in
 {
+  systemd.tmpfiles.rules = [ "d ${kitchenowlHandoff} 0700 root root -" ];
+
   hardware.graphics = {
     enable = params.gpu != null;
     extraPackages = lib.optionals (params.gpu == "intel") [
@@ -106,6 +111,24 @@ in
         "--system-call-filter=@keyring"
         "--system-call-filter=bpf"
       ];
+    };
+
+    # Docker as nix-trek (KitchenOwl's upstream image); hands the Claude
+    # bot's MCP token to nix-claude (services/kitchenowl, kitchenowl-mcp-setup)
+    nix-kitchenowl = {
+      additionalCapabilities = [ "all" ];
+      extraFlags = [
+        "--system-call-filter=@keyring"
+        "--system-call-filter=bpf"
+      ];
+      bindMounts."/run/claude-handoff" = {
+        hostPath = kitchenowlHandoff;
+        isReadOnly = false;
+      };
+    };
+    nix-claude.bindMounts."/run/kitchenowl-handoff" = {
+      hostPath = kitchenowlHandoff;
+      isReadOnly = true;
     };
 
     # nixarr: WireGuard network namespace (VPN confinement) and podman
