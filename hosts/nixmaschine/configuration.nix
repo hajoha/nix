@@ -36,6 +36,28 @@
   };
 
   services.flatpak.enable = true;
+  # Nautilus: trash, phones (MTP), smb:// / sftp:// locations
+  services.gvfs.enable = true;
+  # No swap partition; compressed RAM swap instead of hard OOM kills
+  # (dev-vm + win11-vm are memory hungry)
+  zramSwap.enable = true;
+  # Network printers/scanners (IPP Everywhere, AirPrint) found via mDNS
+  services.avahi = {
+    enable = true;
+    nssmdns4 = true;
+    openFirewall = true;
+  };
+  # TRIM through LUKS (fstrim runs weekly by default); leaks only which
+  # blocks are unused
+  boot.initrd.luks.devices."luks-ae2f41e6-cfce-41d3-a52f-fbec23f673c8".allowDiscards = true;
+  # Keep the store and the small /boot from filling up
+  nix.gc = {
+    automatic = true;
+    dates = "weekly";
+    options = "--delete-older-than 14d";
+  };
+  nix.optimise.automatic = true;
+  boot.loader.systemd-boot.configurationLimit = 10;
   hardware.bluetooth.enable = true;
   services.power-profiles-daemon.enable = true;
   programs.dconf.enable = true;
