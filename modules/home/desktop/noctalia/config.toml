@@ -95,9 +95,9 @@ font_weight          = 600
 hover_highlight      = true
 capsule              = false    # no pills — clean icons + text
 
-start  = ["control-center", "cpu", "ram", "temp", "network", "weather"]
+start  = ["control-center", "cpu", "ram", "temp", "weather"]
 center = ["taskbar"]   # every workspace as a capsule with all its running apps
-end    = ["media", "tray", "privacy", "bluetooth", "caffeine", "battery", "clock", "notifications"]
+end    = ["media", "network", "tray", "privacy", "bluetooth", "caffeine", "battery", "clock", "notifications"]
 
 [bar.default.dead_zone.actions]
 left        = "panel-toggle launcher"
@@ -173,7 +173,7 @@ icon_color         = "primary"
 
 [widget.tray]
 drawer       = true
-pinned       = ["nm-applet", "netbird"]
+pinned       = ["netbird"]
 hide_passive = true
 icon_type    = "symbolic"
 
