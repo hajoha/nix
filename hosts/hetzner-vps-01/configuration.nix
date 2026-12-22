@@ -16,6 +16,7 @@ in
     ./monitoring.nix
     ./notify.nix
     ./signal.nix
+    ./speedtest.nix
     ../../user/root.nix
     ../../modules/nixos/sops-age-pq.nix
   ];

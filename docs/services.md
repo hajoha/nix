@@ -12,7 +12,7 @@ All IPs are on the service VLAN `10.60.1.0/24`. The public name is
 | Node | IP | Port | Service dir | DB | SSO | Notes |
 |---|---|---|---|---|---|---|
 | **Edge and infrastructure** |
-| nix-nginx | .17 | 443 | nginx | | | reverse proxy and TLS, default route via the DMZ (`10.60.50.17`) |
+| nix-nginx | .17 | 443 | nginx | | | reverse proxy and TLS, default route via the DMZ (`10.60.50.17`); also serves static apps itself: Element Web, OpenSpeedTest (`openspeedtest.<domain>`, LAN/VPN only) |
 | nix-adguard | .16 | 3000 | adguardhome | | | DNS for the containers (53 tcp/udp) |
 | nix-postgres | .20 | 5432 | postgres | | | databases for every `db = true` node |
 | nix-keycloak | .22 | 8080 | keycloak | yes | | SSO (`sso.<domain>`), issuer for every `sso = true` node |

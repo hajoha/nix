@@ -85,6 +85,9 @@ let
     };
   };
 
+  # OpenSpeedTest, served by this nginx directly (no container)
+  openspeedtest = pkgs.callPackage ../../pkgs/openspeedtest { };
+
   # LAN-only *arr UIs that are proxied without the shared headers.
   arrLanPlain = {
     radarr = 7878;
@@ -507,6 +510,33 @@ in
           locations."/" = proxy nodes.nix-kitchenowl.addr "";
           # MCP is for the Claude bot only, which talks to the container
           locations."/mcp".return = "404";
+        };
+
+        # Speed test between a LAN/VPN client and the homelab (OpenSpeedTest,
+        # static files from the store). Download = GET /downloading (30 MB of
+        # random data), upload = POST /upload (body discarded, 405 -> 200).
+        # HTTP/1.1 only: over HTTP/2 nginx answers the POST before the body
+        # has arrived and uploads look impossibly fast (upstream's note).
+        "openspeedtest.${baseDomain}" = vhost {
+          lan = true; # internet-wide it would just be free bandwidth
+          http2 = false;
+          root = openspeedtest;
+          extraConfig = ''
+            client_max_body_size 35m;
+            error_page 405 =200 $uri;
+            access_log off;
+            gzip off;
+            sendfile on;
+            tcp_nodelay on;
+          '';
+          locations."/".extraConfig = ''
+            index index.html;
+            # Chrome caches the test files otherwise
+            add_header Cache-Control "no-store, no-cache, max-age=0, no-transform" always;
+            if_modified_since off;
+            expires off;
+            etag off;
+          '';
         };
 
         # --- Home Assistant + add-ons ---

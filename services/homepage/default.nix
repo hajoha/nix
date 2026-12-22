@@ -66,6 +66,10 @@ let
       (app "Homebox" "homebox" "homebox.png" "Home inventory · stuff, where is, warranty, boxes")
       (app "Sure" "sure" "mdi-cash-multiple" "Personal finance · budget, money, accounts, spending")
       (app "Aurral" "aurral" "mdi-music-note-plus" "Request music · artists, albums, add")
+      (app "OpenSpeedTest" "openspeedtest" "openspeedtest.png" "Network speed test to the homelab · speedtest, bandwidth, wifi, ping")
+      (app "Internet speed test" "https://speedtest.monitor.${domain}" "openspeedtest.png"
+        "Speed test to the VPS (data centre), status-page login · speedtest, internet, bandwidth, upload"
+      )
     ];
 
     # Infrastructure and the machinery behind the apps
