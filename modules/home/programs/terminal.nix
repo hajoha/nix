@@ -55,7 +55,6 @@
       sudo = "sudo -E "; # The -E flag preserves your environment (including TERM)
 
       cd = "z"; # Use zoxide jump instead of manual cd
-      update = "home-manager switch --flake ~/.config/home-manager#haa";
       ".." = "cd ..";
     };
 

@@ -63,7 +63,6 @@ Other machines in this repo:
 | `homelab` | the server, NixOS on bare metal, runs all of the above | `hosts/homelab/`, [homelab-host.md](homelab-host.md) |
 | `hetzner-vps-01` | WireGuard hub (tunnel to home-openwrt), ssh with fail2ban, `monitor.<domain>`: ntfy (`notify.`), Gatus status page (`status.`) behind Traefik; probes from outside | `hosts/hetzner-vps-01/` |
 | `nixmaschine` | desktop (NixOS + home-manager) | `hosts/nixmaschine/` |
-| `haa` | work laptop, standalone home-manager | `hosts/nixarbeitsmaschine/` |
 
 ## NetBird (VPN)
 

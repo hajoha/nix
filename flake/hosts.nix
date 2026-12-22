@@ -1,5 +1,4 @@
-# Real machines (not inventory containers): workstation, VPS, Pi, and the
-# standalone home-manager config for the work laptop.
+# Real machines (not inventory containers): workstation, VPS, Pi.
 {
   inputs,
   inventory,
@@ -7,7 +6,6 @@
 }:
 let
   inherit (inputs) nixpkgs home-manager sops-nix;
-  inherit (inputs) nixgl;
   inherit (inventory) baseDomain;
 
   # Public (not LAN-only) vhosts of nix-nginx, probed from the VPS.
@@ -28,7 +26,7 @@ in
   nixosConfigurations = {
     nixmaschine = nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
-      specialArgs = { inherit inputs nixgl baseDomain; };
+      specialArgs = { inherit inputs baseDomain; };
       modules = [
         ../hosts/nixmaschine/configuration.nix
         home-manager.nixosModules.home-manager
@@ -36,7 +34,7 @@ in
           home-manager.useGlobalPkgs = true;
           home-manager.useUserPackages = true;
           home-manager.backupFileExtension = "backup";
-          home-manager.extraSpecialArgs = { inherit inputs nixgl baseDomain; };
+          home-manager.extraSpecialArgs = { inherit inputs baseDomain; };
           home-manager.users.hajoha.imports = [ ../hosts/nixmaschine/home.nix ];
         }
       ];
@@ -51,18 +49,5 @@ in
         sops-nix.nixosModules.sops
       ];
     };
-  };
-
-  homeConfigurations.haa = home-manager.lib.homeManagerConfiguration {
-    inherit pkgs;
-    extraSpecialArgs = { inherit inputs nixgl baseDomain; };
-    modules = [
-      ../hosts/nixarbeitsmaschine/home.nix
-      {
-        targets.genericLinux.enable = true;
-        home.username = "haa";
-        home.homeDirectory = "/home/haa";
-      }
-    ];
   };
 }

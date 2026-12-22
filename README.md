@@ -1,8 +1,8 @@
 # home-nix
 
 NixOS + home-manager config for the homelab server (`homelab`: NixOS on bare
-metal, every service a NixOS container), the desktop (`nixmaschine`), the
-work laptop (`haa`, standalone home-manager), a Hetzner VPS and a Raspberry Pi.
+metal, every service a NixOS container), the desktop (`nixmaschine`), a
+Hetzner VPS and a Raspberry Pi.
 
 ## Layout
 
@@ -10,7 +10,7 @@ work laptop (`haa`, standalone home-manager), a Hetzner VPS and a Raspberry Pi.
 flake.nix               inputs + wiring only
 flake/
   homelab.nix           the homelab host + its deploy-rs node
-  hosts.nix             nixmaschine, hetzner-vps-01, homeConfigurations.haa
+  hosts.nix             nixmaschine, hetzner-vps-01
 inventory/
   nodes.nix             ONE entry per container: ip, port, names, firewall, db, age key
   keys.nix              admin + host age keys

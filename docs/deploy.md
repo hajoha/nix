@@ -7,7 +7,6 @@ deploy .#homelab --dry-activate
 nix build .#containers.nix-paperless  # build/eval a single container
 
 sudo nixos-rebuild switch --flake .#nixmaschine --accept-flake-config
-home-manager switch --flake .#haa --accept-flake-config
 ```
 
 `--accept-flake-config` makes nix use the binary caches from `nixConfig` in

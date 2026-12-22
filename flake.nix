@@ -26,7 +26,6 @@
     };
     nixpkgs-freecad.url = "github:NixOS/nixpkgs/nixos-26.05";
     nur.url = "github:nix-community/NUR";
-    nixgl.url = "github:nix-community/nixGL";
     nvf = {
       url = "github:notashelf/nvf";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -118,7 +117,6 @@
       nixosConfigurations = hosts.nixosConfigurations // {
         homelab = homelab.nixosConfiguration;
       };
-      inherit (hosts) homeConfigurations;
 
       deploy.nodes.homelab = homelab.deployNode;
       # The VPS: root login is off, so deploy-rs logs in as mng and asks for
