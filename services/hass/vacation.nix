@@ -76,7 +76,8 @@ in
       };
     };
 
-    # JSON list of [entity_id, hvac_mode, temperature]; empty = nothing saved
+    # JSON list of [object_id (no "climate."), hvac_mode, temperature];
+    # empty = nothing saved. 255 chars max, hence the short ids.
     input_text.vacation_heating_saved = {
       name = "Vacation heating saved";
       max = 255;
@@ -354,14 +355,24 @@ in
             variables = {
               saved = "{{ states('input_text.vacation_heating_saved') }}";
               have_saved = "{{ saved not in ['', 'unknown', 'unavailable'] }}";
-              preheat_at = "{{ states('sensor.vacation_preheat_at') }}";
+              # Computed here, not from sensor.vacation_preheat_at: when vacation
+              # mode is switched on, this runs before Vacation: Start has updated
+              # vacation_started, so the sensor still shows last trip's (past)
+              # preheat time and eco would be skipped.
               want_eco = ''
+                {% set n = now().timestamp() %}
+                {% set turned_on = trigger.platform == 'state'
+                   and trigger.entity_id == 'input_boolean.vacation_mode'
+                   and trigger.to_state.state == 'on' %}
+                {% set s = n if turned_on else state_attr('input_datetime.vacation_started', 'timestamp') | float(0) %}
+                {% set r = state_attr('input_datetime.vacation_return', 'timestamp') | float(0) %}
                 {{ is_state('input_boolean.vacation_mode', 'on')
-                   and not (preheat_at not in ['unknown', 'unavailable']
-                            and now() >= as_datetime(preheat_at)) }}
+                   and not (r > s and n >= r - ${toString (preheatHours * 3600)}) }}
               '';
               eco = ecoTemperature;
-              climates = "{{ states.climate | rejectattr('state', 'in', ['unavailable', 'unknown']) | list }}";
+              # entity_ids only: script variables cannot hold state objects
+              # (they render to a string, which broke the loops below)
+              climates = "{{ states.climate | rejectattr('state', 'in', ['unavailable', 'unknown']) | map(attribute='entity_id') | list }}";
             };
           }
           {
@@ -387,7 +398,7 @@ in
                         target.entity_id = "input_text.vacation_heating_saved";
                         data.value = ''
                           {% set ns = namespace(l=[]) %}
-                          {% for c in climates %}{% set ns.l = ns.l + [[c.entity_id, c.state, c.attributes.temperature]] %}{% endfor %}
+                          {% for c in climates %}{% set ns.l = ns.l + [[c[8:], states(c), state_attr(c, 'temperature')]] %}{% endfor %}
                           {{ ns.l | to_json }}
                         '';
                       }
@@ -395,7 +406,7 @@ in
                   }
                   {
                     repeat = {
-                      for_each = "{{ climates | map(attribute='entity_id') | list }}";
+                      for_each = "{{ climates }}";
                       sequence = [
                         {
                           "if" = [
@@ -446,7 +457,7 @@ in
                           "then" = [
                             {
                               action = "climate.set_temperature";
-                              target.entity_id = "{{ repeat.item[0] }}";
+                              target.entity_id = "climate.{{ repeat.item[0] | replace('climate.', '', 1) }}";
                               data = {
                                 hvac_mode = "{{ repeat.item[1] }}";
                                 temperature = "{{ repeat.item[2] }}";
@@ -457,7 +468,7 @@ in
                           "else" = [
                             {
                               action = "climate.set_hvac_mode";
-                              target.entity_id = "{{ repeat.item[0] }}";
+                              target.entity_id = "climate.{{ repeat.item[0] | replace('climate.', '', 1) }}";
                               data.hvac_mode = "{{ repeat.item[1] }}";
                               continue_on_error = true;
                             }
