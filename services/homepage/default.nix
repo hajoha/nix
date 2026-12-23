@@ -29,6 +29,7 @@ let
   monitorPath = {
     Jellyfin = "/health";
     Seerr = "/api/v1/status";
+    SilverBullet = "/.ping"; # / redirects to the login
   };
 
   # display order of the groups below
@@ -51,6 +52,8 @@ let
       (app "Vikunja" "todo" "vikunja.png" "Tasks, ideas & projects · todo, kanban, reminders")
       (app "TREK" "trek" "mdi-airplane" "Trip planning · travel, itinerary, map, packing list")
       (app "KitchenOwl" "kitchenowl" "kitchenowl.png" "Shopping list, recipes & meal plan · groceries, einkaufen, cooking")
+      (app "Chat" "chat" "element.png" "Matrix chat (Element), also @claude · messages, rooms, matrix")
+      (app "SilverBullet" "notes" "silverbullet.png" "Markdown notes & knowledge base · wiki, journal, pkm")
       (app "HedgeDoc" "hedgedoc" "hedgedoc.png" "Collaborative markdown notes · pad, write, share")
       (app "CommaFeed" "rss" "commafeed.png" "RSS feed reader · news, blogs, subscribe")
       (app "Account" "${nodes.nix-keycloak.url}/realms/${sso.realm}/account" "keycloak.png"
@@ -77,6 +80,7 @@ let
       (app "Keycloak" "${nodes.nix-keycloak.url}/admin/${sso.realm}/console" "keycloak.png"
         "Users, groups & SSO clients · login, oidc, identity"
       )
+      (app "NetBird" "netbird" "netbird.png" "VPN peers, groups & access rules · vpn, devices, wireguard")
       (app "Grafana" "grafana" "grafana.png" "Metrics, logs & alerts · monitoring, dashboards")
       (app "Status" "https://status.monitor.${domain}" "gatus.png" "Uptime checks from outside · status, probes, down")
       (app "ntfy" "https://notify.monitor.${domain}" "ntfy.png" "Push notifications & alerts · notify, phone")

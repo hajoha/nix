@@ -512,6 +512,15 @@ in
           locations."/mcp".return = "404";
         };
 
+        # Notes; SilverBullet does the Keycloak login itself (built-in SSO,
+        # configured from Nix, services/silverbullet)
+        "${nodes.nix-silverbullet.fqdn}" = vhost {
+          extraConfig = ''
+            client_max_body_size 100M; # attachments
+          '';
+          locations."/" = proxy nodes.nix-silverbullet.addr "";
+        };
+
         # Speed test between a LAN/VPN client and the homelab (OpenSpeedTest,
         # static files from the store). Download = GET /downloading (30 MB of
         # random data), upload = POST /upload (body discarded, 405 -> 200).
@@ -662,10 +671,6 @@ in
         "openwrt.${baseDomain}" = vhost {
           lan = true;
           locations."/".proxyPass = "http://10.60.1.1";
-        };
-        "pve1.${baseDomain}" = vhost {
-          lan = true;
-          locations."/".proxyPass = "https://10.60.0.3:8006/";
         };
         "${nodes.nix-unifi-controller.fqdn}" = vhost {
           lan = true;

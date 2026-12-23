@@ -89,6 +89,11 @@
       "kitchenowl:/signin/redirect"
     ];
   };
+  silverbullet = {
+    node = "nix-silverbullet";
+    # built-in SSO (Dashboard -> Settings -> Authentication)
+    redirects = [ "/.auth/central/oidc/callback" ];
+  };
   # Dashboard + `netbird up` / netbird-ui (local PKCE callback ports).
   netbird = {
     node = "nix-netbird";
