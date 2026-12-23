@@ -38,6 +38,9 @@
   services.flatpak.enable = true;
   # Nautilus: trash, phones (MTP), smb:// / sftp:// locations
   services.gvfs.enable = true;
+  # GNOME Disks: partition, format, mount, LUKS, SMART (via udisks2)
+  programs.gnome-disks.enable = true;
+  services.udisks2.enable = true;
   # No swap partition; compressed RAM swap instead of hard OOM kills
   # (dev-vm + win11-vm are memory hungry)
   zramSwap.enable = true;
@@ -218,17 +221,22 @@
   };
   console.useXkbConfig = true;
 
-  # NetBird (self-hosted on the homelab, login via Keycloak). First time:
-  # `netbird up` (management URL comes from the environment below), or
-  # "Connect" in netbird-ui.
+  # NetBird, one client with two profiles (run as the user, not sudo):
+  #   Home: self-hosted on the homelab, login via Keycloak
+  #   VDB:  netbird.services.biokraftstoffverband.de (vdb-infra), setup key
+  # Each profile stores its own management URL, so none is set here: an
+  # NB_MANAGEMENT_URL in the environment overrides the profile's and sent
+  # every login to the homelab. Switch: netbird down; netbird profile select
+  # <name>; netbird up. A new profile's first login needs
+  #   netbird up --management-url <url> [--setup-key-file <file>]
   services.netbird = {
     enable = true;
     useRoutingFeatures = "client";
     ui.enable = true; # netbird-ui tray, started by niri
-    clients.default.environment = {
-      NB_MANAGEMENT_URL = "https://netbird.hackler.io";
-      NB_ADMIN_URL = "https://netbird.hackler.io";
-    };
+    # Lazy connections left peers Idle (no tunnel, traffic didn't wake them;
+    # client 0.85, 2026-12-17); `netbird up --enable-lazy-connection=false`
+    # is deprecated and does nothing, the environment variable works.
+    clients.default.environment.NB_LAZY_CONN = "false";
   };
 
   # Same `dev-vm` as on the work laptop: `cd ~/git/<repo> && dev-vm claude`.
@@ -240,6 +248,7 @@
     repos = [
       "/home/hajoha/git/nix"
       "/home/hajoha/git/vdb-infra"
+      "/home/hajoha/git/dating"
     ];
   };
 
