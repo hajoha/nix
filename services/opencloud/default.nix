@@ -8,6 +8,15 @@
 let
   inherit (config.homelab) sso;
   baseDomain = config.homelab.domain;
+
+  # web extensions OpenCloud loads (WEB_ASSET_APPS_PATH): draw.io, with the
+  # editor from drawio.<domain> (nix-nginx, pkgs/drawio-web)
+  webApps = pkgs.linkFarm "opencloud-web-apps" [
+    {
+      name = "draw-io";
+      path = pkgs.callPackage ../../pkgs/opencloud-drawio { url = "https://drawio.${baseDomain}"; };
+    }
+  ];
 in
 {
 
@@ -201,7 +210,7 @@ in
             "'self'"
             "data:"
             "blob:"
-            "https://embed.diagrams.net/"
+            "https://drawio.${baseDomain}/" # draw.io app's editor
             "https://docs.opencloud.eu"
             "https://sso.${baseDomain}"
             "https://opencloud-eu.github.io/"
@@ -243,6 +252,9 @@ in
     environment = {
       # Path is now managed by the module via the 'csp' key in settings
       PROXY_CSP_CONFIG_FILE_LOCATION = "/etc/opencloud/csp.yaml";
+      # web extensions (draw.io), read-only from the store; replaces the
+      # default <data>/web/assets/apps
+      WEB_ASSET_APPS_PATH = "${webApps}";
 
       # OIDC & General Config
       OC_URL = "https://opencloud.${baseDomain}";

@@ -3,8 +3,7 @@
   config,
   pkgs,
   ...
-}:
-{
+}: {
   nixpkgs.config = {
     permittedInsecurePackages = [
       "dotnet-sdk_7"
@@ -20,8 +19,8 @@
   ];
 
   users.defaultUserShell = pkgs.zsh;
-  environment.shells = with pkgs; [ zsh ];
-  nixpkgs.overlays = [ inputs.nur.overlays.default ];
+  environment.shells = with pkgs; [zsh];
+  nixpkgs.overlays = [inputs.nur.overlays.default];
   users.users.hajoha = {
     isNormalUser = true;
     description = "hajoha";
@@ -95,7 +94,7 @@
   environment.sessionVariables.NIXOS_OZONE_WL = "1";
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
-  boot.kernelParams = [ "acpi.ec_no_wakeup=1" ];
+  boot.kernelParams = ["acpi.ec_no_wakeup=1"];
   networking.networkmanager.ensureProfiles.profiles = {
     eduroam = {
       connection = {
@@ -119,6 +118,33 @@
         password-flags = 0; # let NM handle the password securely
       };
     };
+    # 40C3 (Chaos Communication Congress) WiFi, settings from
+    # https://events.ccc.de/congress/2026/infos/network_dot1x_settings/
+    # Public event credentials, not a secret. Use "outboundonly" as
+    # identity+password for inbound-firewalled access.
+    "40C3" = {
+      connection = {
+        id = "40C3";
+        type = "wifi";
+        autoconnect = true;
+      };
+      wifi = {
+        ssid = "40C3";
+        mode = "infrastructure";
+      };
+      wifi-security = {
+        key-mgmt = "wpa-eap";
+        auth-alg = "open";
+      };
+      "802-1x" = {
+        eap = "ttls;";
+        identity = "40C3";
+        password = "40C3";
+        phase2-auth = "pap";
+        altsubject-matches = "DNS:radius.c3noc.net;";
+        ca-cert = "${./isrg-root-x1.pem}"; # ISRG Root X1 (Let's Encrypt)
+      };
+    };
   };
   environment.systemPackages = [
     pkgs.ghostty.terminfo
@@ -126,7 +152,7 @@
 
   services.printing = {
     enable = true;
-    drivers = with pkgs; [ hplipWithPlugin ];
+    drivers = with pkgs; [hplipWithPlugin];
   };
 
   programs.librepods.enable = true;
@@ -134,15 +160,15 @@
   # Enable hardware scanning (for the scanner portion of the MFP)
   hardware.sane = {
     enable = true;
-    extraBackends = [ pkgs.hplipWithPlugin ];
+    extraBackends = [pkgs.hplipWithPlugin];
   };
   networking.hostName = "nixmaschine";
-  xdg.portal.extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
+  xdg.portal.extraPortals = [pkgs.xdg-desktop-portal-gtk];
   networking.networkmanager.enable = true;
 
   networking.firewall = {
     checkReversePath = "loose";
-    trustedInterfaces = [ config.services.netbird.clients.default.interface ];
+    trustedInterfaces = [config.services.netbird.clients.default.interface];
   };
   time.timeZone = "Europe/Berlin";
   i18n.defaultLocale = "en_US.UTF-8";
@@ -161,7 +187,7 @@
       "Fira Code"
       "DejaVu Sans Mono"
     ];
-    emoji = [ "Noto Color Emoji" ];
+    emoji = ["Noto Color Emoji"];
   };
 
   fonts.packages = with pkgs; [
@@ -249,6 +275,8 @@
       "/home/hajoha/git/nix"
       "/home/hajoha/git/vdb-infra"
       "/home/hajoha/git/dating"
+      "/home/hajoha/git/c3gsm"
+      "/home/hajoha/git/omnt"
     ];
   };
 
@@ -260,5 +288,4 @@
     memory = 6144;
     vcpus = 4;
   };
-
 }

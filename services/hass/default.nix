@@ -163,6 +163,14 @@ in
 
   services.home-assistant = {
     enable = true;
+    # pyipp 0.17.2's tests break at collection with the bumped pytest
+    # (pytest-asyncio 0.26 uses the removed FixtureManager._arg2fixturedefs);
+    # the library itself is fine. Drop once nixpkgs fixes it.
+    package = pkgs.home-assistant.override {
+      packageOverrides = _: super: {
+        pyipp = super.pyipp.overridePythonAttrs { doCheck = false; };
+      };
+    };
     extraPackages =
       ps: with ps; [
         psycopg2

@@ -31,7 +31,18 @@ let
     serviceConfig.RestartSec = "10s";
   };
 
-  beetsWithPlugins = pkgs.python3Packages.beets.override {
+  # discogs-client 2.10 fails nixpkgs' pythonMetadataCheckPhase ("No package
+  # metadata was found"); the module imports fine. Drop once nixpkgs fixes it.
+  beetsPython = pkgs.python3.override {
+    self = beetsPython;
+    packageOverrides = _: super: {
+      discogs-client = super.discogs-client.overridePythonAttrs {
+        dontCheckPythonMetadata = true;
+      };
+    };
+  };
+
+  beetsWithPlugins = beetsPython.pkgs.beets.override {
     pluginOverrides = {
       chroma.enable = true; # AcoustID - not on by default
     };

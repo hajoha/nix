@@ -30,6 +30,11 @@
 # travel-basics (transit/ÖPNV, weather, currency). Channel mode only for the
 # skills (installed by the start script), MCP servers in both modes.
 #
+# Instagram (./reels): `reel-fetch` (yt-dlp, ffmpeg, whisper.cpp) and
+# `kitchenowl-photo` on PATH, skill insta-recipe (reel -> KitchenOwl recipe
+# with the thumbnail as photo). Caption + thumbnail need no account; only
+# the video fallback needs `instagram-cookies` (below).
+#
 # Either way rooms must be unencrypted (no E2EE support), and Claude runs as
 # the unprivileged user `claude`: it can do what that user can inside this
 # container (its home, the workspace, outbound network to the public internet
@@ -53,6 +58,9 @@
 #                   Acts as `mcpUser` in services/trek.
 #   (KitchenOwl's MCP token is no sops secret: KitchenOwl mints it itself and
 #   the host hands it over, see `kitchenowlToken` below and services/kitchenowl)
+#   instagram-cookies  Netscape cookies.txt of a logged-in (throwaway)
+#                   Instagram account, only for `reel-fetch --video`;
+#                   "later" = none. See CLAUDE.md for the one-liner.
 #   vars.claude.CLAUDE_CODE_OAUTH_TOKEN   from `claude setup-token` (uses your
 #                   Claude subscription). For an API key instead, change the
 #                   var below to ANTHROPIC_API_KEY.
@@ -115,6 +123,56 @@ let
   # flights/hotels/Airbnb/transit/weather MCP servers + skills, see ./travel
   travel = import ./travel { inherit lib pkgs browsers; };
 
+  # Instagram reels -> KitchenOwl recipes, see ./reels
+  reels = import ./reels {
+    inherit lib pkgs kitchenowlToken;
+    cookies = config.sops.secrets.instagram-cookies.path;
+    kitchenowlUrl = kitchenowl.addr;
+  };
+
+  # German price comparison (billiger.de tool + Geizhals/idealo), see ./shopping
+  shopping = import ./shopping { inherit pkgs; };
+
+  # draw.io: jgraph's skill + headless CLI, links to the self-hosted editor
+  drawio = import ./drawio {
+    inherit pkgs;
+    editorUrl = "https://drawio.${domain}";
+  };
+
+  # The channel's reply tool sends text only: images/files go through the
+  # homeserver API with the bot's token (channel room by default)
+  matrixSendFile = pkgs.writeShellApplication {
+    name = "matrix-send-file";
+    excludeShellChecks = [ "SC2016" ]; # jq programs in single quotes
+    runtimeInputs = with pkgs; [
+      curl
+      jq
+      file
+      coreutils
+      gnused
+    ];
+    text = ''
+      f=''${1:?usage: matrix-send-file <file> [room id]  (images show inline)}
+      room=''${2:-${toString channelRoom}}
+      [ -n "$room" ] || { echo "no room: pass the room id" >&2; exit 1; }
+      [ -s "$f" ] || { echo "no such file: $f" >&2; exit 1; }
+      tok=$(sed -n 's/^MATRIX_TOKEN=//p' ${envFile})
+      auth="Authorization: Bearer $tok"
+      name=$(basename "$f")
+      mime=$(file --mime-type -b "$f")
+      size=$(stat -c %s "$f")
+      uri=$(curl -sSf -H "$auth" -H "Content-Type: $mime" --data-binary @"$f" \
+        "${matrix.addr}/_matrix/media/v3/upload?filename=$(jq -rn --arg n "$name" '$n|@uri')" \
+        | jq -r .content_uri)
+      case $mime in image/*) type=m.image ;; video/*) type=m.video ;; *) type=m.file ;; esac
+      jq -n --arg t "$type" --arg n "$name" --arg u "$uri" --arg m "$mime" --argjson s "$size" \
+        '{msgtype: $t, body: $n, url: $u, info: {mimetype: $m, size: $s}}' \
+        | curl -sSf -X PUT -H "$auth" -H 'Content-Type: application/json' --data-binary @- \
+          "${matrix.addr}/_matrix/client/v3/rooms/$(jq -rn --arg r "$room" '$r|@uri')/send/m.room.message/file$(date +%s%N)" \
+        | jq -r '"sent " + .event_id'
+    '';
+  };
+
   # What Claude's Bash tool finds on PATH
   tools = with pkgs; [
     bashInteractive
@@ -141,9 +199,13 @@ let
     nodejs
     config.systemd.package # systemctl --user / journalctl --user (lingering below)
   ]
-  ++ travel.tools;
+  ++ travel.tools
+  ++ reels.tools
+  ++ shopping.tools
+  ++ drawio.tools
+  ++ [ matrixSendFile ];
 
-  environmentPrompt = travel.prompt + ''
+  environmentPrompt = travel.prompt + reels.prompt + shopping.prompt + drawio.prompt + ''
     You run in an isolated NixOS container (homelab, nix-claude) as the
     unprivileged user `claude`, without sudo. Your working directory is
     ${workdir}; keep files there. You cannot install packages (/nix/store is
@@ -156,6 +218,8 @@ let
     `systemctl --user daemon-reload && systemctl --user enable --now <name>`.
     These survive restarts and reboots (lingering is on). Logs:
     `journalctl --user -u <name>`.
+    To send the user an image or file (screenshot, diagram, PDF): save it in
+    the workspace and run `matrix-send-file <path>`; mention it in your reply.
     Web browsing: use the `playwright` MCP tools (headless Chromium, the
     profile with logins persists). For scripts use Python's `playwright`
     (sync_api, chromium, headless); browsers are preinstalled via
@@ -163,6 +227,10 @@ let
     Groceries, recipes, meal plan and shared household expenses: the
     `kitchenowl` MCP tools (Johann's KitchenOwl; add to the shopping list
     when asked, recipes can be imported from a URL with scrape_recipe).
+    If the kitchenowl or trek tools are missing or their calls fail with
+    "connection refused", the session started before those services were
+    up: it restarts by itself within a few minutes once they are; if not,
+    ask the user to send `!restart`. Don't fall back to curl on their URLs.
   '';
 
   common = {
@@ -235,6 +303,7 @@ let
   kitchenowlMcpUrl = "${kitchenowl.addr}/mcp";
   kitchenowlHandoff = "/run/kitchenowl-handoff/kitchenowl-token";
   kitchenowlToken = "/run/claude-tmux/kitchenowl-token";
+  mcpPending = "/run/claude-tmux/mcp-pending";
   kitchenowlTokenCopy = pkgs.writeShellScript "claude-kitchenowl-token" ''
     if [ -s ${kitchenowlHandoff} ]; then
       ${pkgs.coreutils}/bin/install -o claude -g claude -m 400 ${kitchenowlHandoff} ${kitchenowlToken}
@@ -250,7 +319,10 @@ let
   channelPrompt = ''
     You are reached over Matrix through the `matrix` channel, usually from a
     phone. The user only sees what you send with the reply tool; reply to
-    every message that way. Replies are rendered as Markdown; keep them short
+    every message that way. The reply tool sends text only: to send an image
+    or file (screenshot, diagram, PDF), run the shell command
+    `matrix-send-file <path>` with Bash (it is on PATH, not an MCP tool or
+    skill), then mention it in a reply. Replies are rendered as Markdown; keep them short
     and skimmable. Send a new reply (not an edit) when a long task is done.
     Nobody watches the terminal: never wait for input there. To ask the user
     something, send it with the reply tool (numbered options are fine) and
@@ -344,6 +416,9 @@ let
     sk=${home}/.claude/skills
     install -d -m 700 "$sk"
     ${travel.installSkills}
+    ${reels.installSkills}
+    ${shopping.installSkills}
+    ${drawio.installSkills}
     # TREK (user scope too); "later"/empty token = not configured
     if [[ ''${TREK_MCP_TOKEN:-later} == trek_* ]]; then
       jq --arg u ${trekMcpUrl} --arg t "$TREK_MCP_TOKEN" \
@@ -361,6 +436,32 @@ let
       jq 'del(.mcpServers.kitchenowl)' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
     fi
     chmod 600 "$f"
+    # Claude Code connects to HTTP MCP servers once at start: one that is
+    # down now (TREK/KitchenOwl still booting after a reboot or deploy) stays
+    # missing for the whole session. Note it; claude-mcp-recheck restarts the
+    # session once they answer.
+    down=
+    for u in $(jq -r '.mcpServers[] | select(.type? == "http") | .url | select(startswith("http://10."))' "$f"); do
+      ${lib.getExe pkgs.curl} -s -m 5 -o /dev/null "$u" || down="$down $u"
+    done
+    if [ -n "$down" ]; then
+      echo "MCP endpoints not up yet:$down"
+      echo "$down" > ${mcpPending}
+    else
+      rm -f ${mcpPending}
+    fi
+  '';
+
+  # root, from the timer: restart the session when the endpoints noted by
+  # channelPrepare are reachable now
+  mcpRecheck = pkgs.writeShellScript "claude-mcp-recheck" ''
+    [ -s ${mcpPending} ] || exit 0
+    for u in $(cat ${mcpPending}); do
+      ${lib.getExe pkgs.curl} -s -m 5 -o /dev/null "$u" || { echo "still down: $u"; exit 0; }
+    done
+    echo "MCP endpoints up now, restarting ${unit}"
+    rm -f ${mcpPending}
+    ${config.systemd.package}/bin/systemctl try-restart ${unit}.service
   '';
 
   channelAccept = pkgs.writeShellApplication {
@@ -428,6 +529,11 @@ in
     matrix-token.restartUnits = [ "${unit}.service" ];
     matrix-allowed.restartUnits = [ "${unit}.service" ];
     trek-token.restartUnits = [ "${unit}.service" ];
+    # read by reel-fetch at run time: no restart needed
+    instagram-cookies = {
+      owner = "claude";
+      mode = "0400";
+    };
   };
 
   homelab.sopsEnv.claude = {
@@ -530,6 +636,14 @@ in
         };
       };
 
+      claude-mcp-recheck = {
+        description = "Restart the Claude session once TREK/KitchenOwl MCP are up";
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "${mcpRecheck}";
+        };
+      };
+
       claude-channel-health = {
         description = "Health endpoint for the Claude channel session";
         wantedBy = [ "multi-user.target" ];
@@ -543,6 +657,14 @@ in
       };
     })
   ];
+
+  systemd.timers.claude-mcp-recheck = lib.mkIf (mode == "channel") {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "2min";
+      OnUnitActiveSec = "1min";
+    };
+  };
 
   systemd.paths.claude-kitchenowl-token = lib.mkIf (mode == "channel") {
     wantedBy = [ "paths.target" ];

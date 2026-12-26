@@ -52,9 +52,15 @@
     node = "nix-listmonk";
     redirects = [ "/auth/oidc" ];
   };
+  # public: Swift Paperless (iOS) does the code exchange itself, with PKCE
+  # and no secret, against this same client (docs/oidc.md in its repo)
   paperless = {
     node = "nix-paperless";
-    redirects = [ "/accounts/oidc/keycloak/login/callback/" ];
+    public = true;
+    redirects = [
+      "/accounts/oidc/keycloak/login/callback/"
+      "x-paperless://oidc-callback"
+    ];
   };
   sure = {
     node = "nix-sure";

@@ -12,14 +12,10 @@ in
 {
   # 1. SOPS Configuration
   sops.defaultSopsFile = ./secrets.enc.yaml;
-  # DB password: ./postgres.enc.yaml. OIDC client secret: ./oidc.enc.yaml
-  # key `paperless` (also set in Keycloak by keycloak-oidc-sync).
+  # DB password: ./postgres.enc.yaml. OIDC: public Keycloak client
+  # `paperless` (PKCE, no secret; inventory/oidc.nix), because the Swift
+  # Paperless app logs in through the same client.
   sops.secrets = {
-    "oidc-client-secret" = {
-      sopsFile = ./oidc.enc.yaml;
-      key = "paperless";
-      owner = "paperless";
-    };
     "env" = {
       sopsFile = ./postgres.enc.yaml;
       key = "password";
@@ -30,9 +26,7 @@ in
 
     content = ''
       PAPERLESS_DBPASS=${config.sops.placeholder."env"}
-      PAPERLESS_SOCIALACCOUNT_PROVIDERS='{"openid_connect": {"OAUTH_PKCE_ENABLED": "True", "APPS": [{"provider_id": "keycloak", "name": "SSO", "client_id": "paperless", "secret": "${
-        config.sops.placeholder."oidc-client-secret"
-      }", "settings": {"server_url": "${sso.issuer}/.well-known/openid-configuration"}}]}}'
+      PAPERLESS_SOCIALACCOUNT_PROVIDERS='{"openid_connect": {"OAUTH_PKCE_ENABLED": "True", "APPS": [{"provider_id": "keycloak", "name": "SSO", "client_id": "paperless", "secret": "", "settings": {"server_url": "${sso.issuer}/.well-known/openid-configuration"}}]}}'
     '';
   };
 

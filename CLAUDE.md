@@ -62,6 +62,11 @@ nix shell nixpkgs#sops -c bash -c 'read -rsp "@claude access token: " t; echo; s
 # trek-mcp-setup registers it in TREK's DB. Rerun to rotate.
 nix shell nixpkgs#sops nixpkgs#openssl -c bash -c 't="trek_$(openssl rand -hex 24)"; h=$(printf %s "$t" | sha256sum | cut -d" " -f1); sops set services/claude/secrets.enc.yaml "[\"trek-token\"]" "\"$t\"" && sops set services/trek/secrets.enc.yaml "[\"mcp-token-hash\"]" "\"$h\"" && echo done'
 
+# Instagram cookies for reel-fetch (services/claude/reels): log in to a
+# throwaway Instagram account in a browser, export instagram.com cookies as
+# Netscape cookies.txt (e.g. "Get cookies.txt LOCALLY"), then; "later" = none
+nix shell nixpkgs#sops nixpkgs#jq -c bash -c 'read -rp "cookies.txt path: " c; grep -q instagram.com "$c" || { echo "no instagram.com cookies in $c"; exit 1; }; sops set services/claude/secrets.enc.yaml "[\"instagram-cookies\"]" "$(jq -Rs . < "$c")" && echo done && echo "now delete $c"'
+
 # replace the Claude token (e.g. after "401 OAuth access token is invalid")
 nix shell nixpkgs#sops -c bash -c 'read -rsp "CLAUDE_CODE_OAUTH_TOKEN: " t; echo; t=$(printf %s "$t" | tr -d "[:space:]"); [[ $t == sk-ant-oat01-* ]] || { echo "does not look like a setup-token (sk-ant-oat01-…)"; exit 1; }; echo "length ${#t}"; sops set services/claude/secrets.enc.yaml "[\"vars\"][\"claude\"][\"CLAUDE_CODE_OAUTH_TOKEN\"]" "\"$t\"" && echo done'
 ```

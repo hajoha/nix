@@ -88,6 +88,22 @@ let
   # OpenSpeedTest, served by this nginx directly (no container)
   openspeedtest = pkgs.callPackage ../../pkgs/openspeedtest { };
 
+  # draw.io editor for OpenCloud (pkgs/drawio-web), static. PreConfig.js is
+  # the instance's settings, replacing the webapp's own: stealth = no
+  # requests to draw.io's servers, no export server (PDF via print dialog).
+  drawio = pkgs.callPackage ../../pkgs/drawio-web { };
+  drawioPreConfig = pkgs.writeText "drawio-PreConfig.js" ''
+    window.DRAWIO_PUBLIC_BUILD = true;
+    window.DRAWIO_BASE_URL = 'https://drawio.${baseDomain}';
+    window.EXPORT_URL = null;
+    window.DRAWIO_VIEWER_URL = null;
+    window.DRAWIO_LIGHTBOX_URL = null;
+    window.DRAW_MATH_URL = 'math4/es5';
+    window.DRAWIO_CONFIG = null;
+    urlParams['sync'] = 'manual';
+    urlParams['stealth'] = '1';
+  '';
+
   # LAN-only *arr UIs that are proxied without the shared headers.
   arrLanPlain = {
     radarr = 7878;
@@ -239,7 +255,7 @@ in
         # --- Root domain: OIDC webfinger pointing at Keycloak ---
         "${baseDomain}" = vhost {
           locations."/.well-known/webfinger".extraConfig = ''
-            add_header Content-Type application/jrd+json;
+            default_type application/jrd+json;
             return 200 '{"subject":"acct:info@${baseDomain}","links":[{"rel":"http://openid.net/specs/connect/1.0/issuer","href":"${nodes.nix-keycloak.url}"}]}';
           '';
           # Matrix delegation (no federation, so no /.well-known/matrix/server)
@@ -369,22 +385,13 @@ in
         # Public for subscribers; contains admin controls too.
         "${nodes.nix-listmonk.fqdn}" = vhost {
           http2 = false;
-          extraConfig = ''
-            proxy_set_header Host $host;
-            proxy_set_header X-Real-IP $remote_addr;
-            proxy_set_header X-Forwarded-Proto $scheme;
-            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-            proxy_set_header X-Forwarded-Host $host;
-            proxy_set_header X-Forwarded-Port $server_port;
-          '';
-          locations."/" = proxy nodes.nix-listmonk.addr "";
+          # per location: a location's own proxy_set_header drops the server's
+          locations."/" = proxy nodes.nix-listmonk.addr "proxy_set_header X-Forwarded-Port $server_port;";
           # media/template uploads
-          locations."/uploads" = {
-            proxyPass = nodes.nix-listmonk.addr;
-            extraConfig = ''
-              client_max_body_size 100M;
-            '';
-          };
+          locations."/uploads" = proxy nodes.nix-listmonk.addr ''
+            proxy_set_header X-Forwarded-Port $server_port;
+            client_max_body_size 100M;
+          '';
         };
 
         "${nodes.nix-grafana.fqdn}" = vhost {
@@ -521,6 +528,19 @@ in
           locations."/" = proxy nodes.nix-silverbullet.addr "";
         };
 
+        # draw.io editor, embedded by OpenCloud's draw.io app (iframe from
+        # opencloud.<domain> only). Public like OpenCloud: static files, the
+        # diagrams themselves stay in OpenCloud (postMessage).
+        "drawio.${baseDomain}" = vhost {
+          root = drawio;
+          extraConfig = ''
+            add_header Content-Security-Policy "frame-ancestors 'self' https://opencloud.${baseDomain}" always;
+            add_header X-Content-Type-Options nosniff always;
+          '';
+          locations."/".extraConfig = "index index.html;";
+          locations."= /js/PreConfig.js".alias = drawioPreConfig;
+        };
+
         # Speed test between a LAN/VPN client and the homelab (OpenSpeedTest,
         # static files from the store). Download = GET /downloading (30 MB of
         # random data), upload = POST /upload (body discarded, 405 -> 200).
@@ -566,9 +586,14 @@ in
               add_header Strict-Transport-Security "max-age=15552000; includeSubDomains" always;
             '';
           };
-          locations."/login" = commonProxy // {
-            return = "301 ${nodes.nix-homeassistant.url}/auth/oidc/welcome";
-          };
+          # Redirect from the content phase (try_files misses -> error_page),
+          # not `return`, which would run before the LAN allow/deny above.
+          # (error_page here replaces the server's, so lanOnly's 403 one again)
+          locations."/login".extraConfig = ''
+            error_page 403 =444 /;
+            error_page 404 =301 ${nodes.nix-homeassistant.url}/auth/oidc/welcome;
+            try_files /nonexistent =404;
+          '';
         };
         "matter.${baseDomain}" = hassAddon 5580;
         "otbr.${baseDomain}" = hassAddon 8082;
@@ -657,13 +682,13 @@ in
             keepalive_requests 100000;
             keepalive_timeout 5m;
             http2_max_concurrent_streams 512;
-            proxy_set_header X-Forwarded-Port 443;
             proxy_next_upstream off;
           '';
           locations."/" = {
             proxyPass = nodes.nix-opencloud.addr;
             proxyWebsockets = true;
-            inherit (commonProxy) extraConfig;
+            # here, not on the server: the location's headers drop the server's
+            extraConfig = commonProxy.extraConfig + "proxy_set_header X-Forwarded-Port 443;\n";
           };
         };
 

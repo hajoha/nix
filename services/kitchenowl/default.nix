@@ -47,6 +47,29 @@ let
   # also made server admin (onboarding, which would create one, is off)
   mcpUser = "johann";
   mcpTokenName = "claude (homelab, managed by nix)";
+  # Household language (code from SUPPORTED_LANGUAGES in KitchenOwl's
+  # config.py): names of the built-in items/categories and the target
+  # language of recipe import. The UI follows the browser/phone instead.
+  householdLanguage = "de";
+
+  # Runs inside the app container: every household whose language differs is
+  # switched and gets that language's items/categories (built-in ones are
+  # renamed, your own stay; the app only lets you pick it once, at creation)
+  setLanguage = ''
+    import sys
+    from app import app
+    from app.models import Household
+    from app.service.import_language import importLanguage
+    lang = sys.argv[1]
+    with app.app_context():
+        for h in Household.query.all():
+            if h.language != lang:
+                print(f"household {h.id} ({h.name}): {h.language} -> {lang}")
+                h.language = lang
+                h.save()
+                importLanguage(h.id, lang)
+  '';
+
   # host directory shared with nix-claude (hosts/homelab/containers.nix)
   handoff = "/run/claude-handoff";
 
@@ -244,6 +267,27 @@ in
       fi
     '';
   };
+
+  # households created later (no language, or another one) are caught hourly
+  systemd.services.kitchenowl-language = {
+    description = "KitchenOwl: household language ${householdLanguage}";
+    after = [ "docker-kitchenowl.service" ];
+    wants = [ "docker-kitchenowl.service" ];
+    startAt = "hourly";
+    path = [ config.virtualisation.docker.package ];
+    unitConfig.StartLimitIntervalSec = 0;
+    serviceConfig = {
+      Type = "oneshot";
+      Restart = "on-failure"; # app still starting/migrating
+      RestartSec = 60;
+    };
+    script = ''
+      [ "$(docker inspect -f '{{.State.Running}}' kitchenowl 2>/dev/null)" = true ] ||
+        { echo "container kitchenowl not running yet"; exit 1; }
+      docker exec -u kitchenowl kitchenowl python -c ${lib.escapeShellArg setLanguage} ${householdLanguage}
+    '';
+  };
+  systemd.timers.kitchenowl-language.timerConfig.OnActiveSec = "45s";
 
   # 30s after boot / a deploy, then hourly
   systemd.timers.kitchenowl-mcp-setup.timerConfig.OnActiveSec = "30s";

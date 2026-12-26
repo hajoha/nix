@@ -11,6 +11,9 @@
 # OIDC up through the Dashboard too (e2e/oidc/core-fixture.ts; the OIDC_*
 # vars in e2e/oidc/environment.ts are for the Pocket ID test provider).
 # preStart writes:
+#   spaces.json          `{}` if missing. Without it SilverBullet guesses
+#                        single-space mode (no login at all) as soon as the
+#                        folder is non-empty, i.e. after the files below.
 #   authentication.json  the Keycloak provider, from sops, on EVERY start:
 #                        Nix owns it, Dashboard -> Settings -> Authentication
 #                        changes are reverted on restart. `providerId` is
@@ -76,6 +79,12 @@ in
     preStart = ''
       umask 077
       cd ${lib.escapeShellArg cfg.spaceDir}
+
+      # Boot mode is guessed from this folder (bin/silverbullet/src/boot.rs):
+      # without spaces.json a non-empty folder means single-space mode with
+      # NO login, serving this very folder (secrets included). spaces.json
+      # forces multi-space mode (accounts); {} = no spaces yet.
+      [ -e spaces.json ] || echo '{}' > spaces.json
 
       jq -n --rawfile secret ${config.sops.secrets."oidc-client-secret".path} \
         --argjson p ${lib.escapeShellArg (builtins.toJSON provider)} '
